@@ -219,15 +219,9 @@ fn draw_inventory_rail(ui: &mut egui::Ui, state: &mut AppState) {
 
     ui.add_space(4.0);
     ui.columns(3, |cols| {
-        for (col, label, val, color) in [
+        for (idx, (label, val, color)) in [
+            ("LOTS", stocked_count.to_string(), theme::text()),
             (
-                &mut cols[0],
-                "LOTS",
-                stocked_count.to_string(),
-                theme::text(),
-            ),
-            (
-                &mut cols[1],
                 "USE SOON",
                 soon_count.to_string(),
                 if soon_count > 0 {
@@ -237,18 +231,20 @@ fn draw_inventory_rail(ui: &mut egui::Ui, state: &mut AppState) {
                 },
             ),
             (
-                &mut cols[2],
                 "VALUE",
                 money(state.snapshot.remaining_food_cost_cents),
                 theme::accent(),
             ),
-        ] {
+        ]
+        .into_iter()
+        .enumerate()
+        {
             egui::Frame::default()
                 .fill(theme::surface())
                 .stroke(egui::Stroke::new(1.0, theme::border()))
                 .corner_radius(8)
                 .inner_margin(egui::Margin::symmetric(8, 7))
-                .show(col, |ui| {
+                .show(&mut cols[idx], |ui| {
                     ui.set_width(ui.available_width());
                     ui.label(RichText::new(val).size(16.5).strong().color(color));
                     ui.label(
@@ -323,17 +319,14 @@ fn draw_inventory_rail(ui: &mut egui::Ui, state: &mut AppState) {
 
     ui.add_space(4.0);
     ui.horizontal(|ui| {
+        let clear_reserve = if state.stock_search.is_empty() {
+            0.0
+        } else {
+            56.0
+        };
         ui.add(
             egui::TextEdit::singleline(&mut state.stock_search)
-                .desired_width(
-                    (ui.available_width()
-                        - if state.stock_search.is_empty() {
-                            0.0
-                        } else {
-                            56.0
-                        })
-                    .max(120.0),
-                )
+                .desired_width((ui.available_width() - clear_reserve).max(120.0))
                 .hint_text("Filter stock by name or category…"),
         );
         if !state.stock_search.is_empty() && secondary_button(ui, true, "Clear").clicked() {

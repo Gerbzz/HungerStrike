@@ -221,7 +221,7 @@ fn estimate_skew(lines: &[Vec<RotatedRect>]) -> f32 {
             let first = words.first()?.center();
             let last = words.last()?.center();
             let dx = last.x - first.x;
-            (dx > 1.0).then(|| (last.y - first.y) / dx)
+            (dx > 1.0).then_some((last.y - first.y) / dx)
         })
         .filter(|slope| slope.abs() < 0.2)
         .collect();

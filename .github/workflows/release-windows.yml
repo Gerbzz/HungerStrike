@@ -64,20 +64,47 @@ jobs:
         run: |
           cargo fmt --all --check
           if ($LASTEXITCODE -ne 0) { throw 'cargo fmt --all --check failed.' }
-          cargo clippy --locked --workspace --all-targets -- -D warnings
-          if ($LASTEXITCODE -ne 0) { throw 'cargo clippy failed.' }
+          $clippyLog = Join-Path $env:RUNNER_TEMP 'clippy.log'
+          cargo clippy --locked --workspace --all-targets -- -D warnings 2>&1 | Tee-Object -FilePath $clippyLog
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            Get-Content -LiteralPath $clippyLog |
+              ForEach-Object { $_ -replace '\x1b\[[0-9;]*m', '' } |
+              Select-String -Pattern '^(error|warning)|--> ' |
+              Select-Object -First 25 |
+              ForEach-Object { Write-Host "::error title=clippy::$($_.Line)" }
+            throw 'cargo clippy failed.'
+          }
 
       - name: Run full core and desktop workspace test suite
         shell: pwsh
         run: |
-          cargo test --locked --workspace
-          if ($LASTEXITCODE -ne 0) { throw 'Workspace test suite failed.' }
+          $testLog = Join-Path $env:RUNNER_TEMP 'cargo-test.log'
+          cargo test --locked --workspace 2>&1 | Tee-Object -FilePath $testLog
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            Get-Content -LiteralPath $testLog |
+              ForEach-Object { $_ -replace '\x1b\[[0-9;]*m', '' } |
+              Select-String -Pattern 'FAILED|panicked|^error' |
+              Select-Object -First 25 |
+              ForEach-Object { Write-Host "::error title=test::$($_.Line)" }
+            throw 'Workspace test suite failed.'
+          }
 
       - name: Build Windows x64 release desktop binary
         shell: pwsh
         run: |
-          cargo build --locked --release -p hungerstrike-rust-desktop
-          if ($LASTEXITCODE -ne 0) { throw 'Release desktop build failed.' }
+          $buildLog = Join-Path $env:RUNNER_TEMP 'cargo-build.log'
+          cargo build --locked --release -p hungerstrike-rust-desktop 2>&1 | Tee-Object -FilePath $buildLog
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            Get-Content -LiteralPath $buildLog |
+              ForEach-Object { $_ -replace '\x1b\[[0-9;]*m', '' } |
+              Select-String -Pattern '^(error|warning)|--> |panicked' |
+              Select-Object -First 25 |
+              ForEach-Object { Write-Host "::error title=build::$($_.Line)" }
+            throw 'Release desktop build failed.'
+          }
 
       - name: Verify PE headers & embedded icons, stage portable bundle, and write build-manifest.json
         shell: pwsh
