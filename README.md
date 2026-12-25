@@ -80,7 +80,7 @@ OCR quality depends on the photo. The bundled engine reads the repository's labe
 | Android | Planned. A stale [android-preview branch](https://github.com/Gerbzz/HungerStrike/tree/android-preview) has a Bevy NativeActivity build that was run on an emulator in October; it is not merged and no Android support is claimed. The bundled OCR is pure Rust, so it does not block an Android port the way an external Tesseract did. |
 | Linux, macOS | Prior portability candidate built and tested in hosted CI (see [Platforms](#platforms)); integrated migration/branding candidate requires fresh validation; not hands-on tested |
 | iOS | Not built or tested |
-| Installer / signed release | Not available |
+| Portable Windows x64 package | Automated via [`.github/workflows/release-windows.yml`](.github/workflows/release-windows.yml) (`HungerStrike-windows-x64.zip` + `build-manifest.json`; unsigned portable bundle, no MSI installer yet) |
 
 ## Build and run
 
@@ -154,7 +154,6 @@ No account, telemetry, cloud sync or runtime network call. Receipt photos and OC
 - 3D food models: [Poly Haven](https://polyhaven.com) (CC0); see [assets/models/polyhaven/PROVENANCE.md](assets/models/polyhaven/PROVENANCE.md).
 - Built with [Bevy](https://bevyengine.org), [egui](https://github.com/emilk/egui) and SQLite via rusqlite.
 - HungerStrike's geometric pantry mark is original ([identity notes](assets/branding/GEOMETRIC-IDENTITY.md)). The original dormouse artwork is preserved ([provenance](assets/branding/provenance.json)). PWDS company marks appear only on the launch screen and in About.
-- This README's layout loosely follows the structure of the [PhotoCraft README](https://github.com/storytold/photocraft) (tagline, jump links, feature table, status, credits). No text or assets were copied.
 
 No license has been chosen yet for HungerStrike's own source code. Bundled third-party files keep their own licenses as listed above.
 

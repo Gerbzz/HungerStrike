@@ -1,0 +1,299 @@
+name: Release Windows x64
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hungerstrike-release-windows-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-windows-x64:
+    name: Build & Package HungerStrike (windows-x64)
+    runs-on: windows-latest
+    timeout-minutes: 75
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_TERM_COLOR: always
+      STRIKE_REQUIRE_ICON: '1'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12 for geometric branding & packaging checks
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Verify geometric branding assets & icon resource verifier
+        shell: pwsh
+        run: |
+          python scripts/verify_geometric_identity.py `
+            --svg assets/branding/HungerStrike-geometric.svg `
+            --png assets/branding/HungerStrike-geometric.png `
+            --ico assets/branding/HungerStrike-geometric.ico `
+            --original assets/branding/HungerStrike.png `
+            --original-sha256 1652a8d642484ef78c6e4656c44d44ea132e595fcee3a3f92c1dd5b3d41d23c1
+          if ($LASTEXITCODE -ne 0) { throw 'Geometric branding asset verification failed.' }
+          python scripts/test_icon_resource_verifier.py
+          if ($LASTEXITCODE -ne 0) { throw 'Icon resource verifier self-test failed.' }
+
+      - name: Install stable Rust toolchain (MSVC x64)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+          components: rustfmt, clippy
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-x64-release
+
+      - name: Check formatting and Clippy lints
+        shell: pwsh
+        run: |
+          cargo fmt --all --check
+          if ($LASTEXITCODE -ne 0) { throw 'cargo fmt --all --check failed.' }
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          if ($LASTEXITCODE -ne 0) { throw 'cargo clippy failed.' }
+
+      - name: Run full core and desktop workspace test suite
+        shell: pwsh
+        run: |
+          cargo test --locked --workspace
+          if ($LASTEXITCODE -ne 0) { throw 'Workspace test suite failed.' }
+
+      - name: Build Windows x64 release desktop binary
+        shell: pwsh
+        run: |
+          cargo build --locked --release -p hungerstrike-rust-desktop
+          if ($LASTEXITCODE -ne 0) { throw 'Release desktop build failed.' }
+
+      - name: Verify PE headers & embedded icons, stage portable bundle, and write build-manifest.json
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $target = 'x86_64-pc-windows-msvc'
+          $guiSrc = 'target/release/hungerstrike-rust-desktop.exe'
+          if (-not (Test-Path -LiteralPath $guiSrc)) {
+            throw "Missing release desktop binary: $guiSrc"
+          }
+
+          $dist = Join-Path $PWD 'dist'
+          $stage = Join-Path $dist 'HungerStrike-windows-x64'
+          $archiveName = 'HungerStrike-windows-x64.zip'
+
+          if (Test-Path -LiteralPath $dist) { Remove-Item -LiteralPath $dist -Recurse -Force }
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+
+          $guiDst = Join-Path $stage 'HungerStrike.exe'
+          Copy-Item -LiteralPath $guiSrc -Destination $guiDst -Force
+
+          # Verify x86_64 Windows GUI PE headers and bounded size
+          $bytes = [System.IO.File]::ReadAllBytes($guiDst)
+          if ($bytes.Length -gt 314572800) {
+            throw "Release executable exceeds 300 MiB cap ($($bytes.Length) bytes)"
+          }
+          $peOffset = [BitConverter]::ToInt32($bytes, 0x3C)
+          $machine = [BitConverter]::ToUInt16($bytes, $peOffset + 4)
+          $subsystem = [BitConverter]::ToUInt16($bytes, $peOffset + 0x5C)
+          if ($machine -ne 0x8664) {
+            throw "HungerStrike.exe PE machine 0x$('{0:X}' -f $machine) != 0x8664 (x86_64)"
+          }
+          if ($subsystem -ne 2) {
+            throw "HungerStrike.exe PE subsystem $subsystem != 2 (IMAGE_SUBSYSTEM_WINDOWS_GUI)"
+          }
+          Write-Host "Verified HungerStrike.exe: x86_64 PE GUI subsystem ($subsystem)"
+
+          # Verify all 7 embedded Win32 icon resource sizes match HungerStrike-geometric.ico
+          python scripts/verify_geometric_identity.py `
+            --svg assets/branding/HungerStrike-geometric.svg `
+            --png assets/branding/HungerStrike-geometric.png `
+            --ico assets/branding/HungerStrike-geometric.ico `
+            --original assets/branding/HungerStrike.png `
+            --original-sha256 1652a8d642484ef78c6e4656c44d44ea132e595fcee3a3f92c1dd5b3d41d23c1 `
+            --exe $guiDst
+          if ($LASTEXITCODE -ne 0) { throw 'Embedded Windows PE icon verification failed.' }
+
+          # Copy runtime assets (recipes, Poly Haven 3D models, branding, OCR notice/models) without repository screenshot gallery bloat
+          $assetsDst = Join-Path $stage 'assets'
+          Copy-Item -LiteralPath 'assets' -Destination $assetsDst -Recurse -Force
+          $screenshotsDst = Join-Path $assetsDst 'screenshots'
+          if (Test-Path -LiteralPath $screenshotsDst) {
+            Remove-Item -LiteralPath $screenshotsDst -Recurse -Force
+          }
+
+          foreach ($docFile in @('strike-app.json', 'PROJECT.md', 'README.md')) {
+            if (Test-Path -LiteralPath $docFile) {
+              Copy-Item -LiteralPath $docFile -Destination (Join-Path $stage $docFile) -Force
+            }
+          }
+
+          $meta = Get-Content -LiteralPath 'strike-app.json' -Raw | ConvertFrom-Json
+          $desktopCargo = Get-Content -LiteralPath 'desktop/Cargo.toml' -Raw
+          $pkgVersion = if ($desktopCargo -match '(?m)^version\s*=\s*"([^"]+)"') { $Matches[1] } else { $meta.version }
+          $version = if ($env:GITHUB_REF -like 'refs/tags/v*') {
+            $env:GITHUB_REF.Substring('refs/tags/v'.Length)
+          } else {
+            $pkgVersion
+          }
+          $commit = (git rev-parse HEAD).Trim()
+          $launcherPortableArchive = "hungerstrike-$version-windows-x64-portable.zip"
+
+          $guiHash = (Get-FileHash -LiteralPath $guiDst -Algorithm SHA256).Hash.ToLowerInvariant()
+          $guiSize = (Get-Item -LiteralPath $guiDst).Length
+
+          $checksums = [ordered]@{}
+          $fileEntries = Get-ChildItem -LiteralPath $stage -Recurse -File | Sort-Object FullName | ForEach-Object {
+            $rel = $_.FullName.Substring($stage.Length + 1).Replace('\', '/')
+            $fileHash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            $checksums[$rel] = $fileHash
+            [ordered]@{
+              path       = $rel
+              sha256     = $fileHash
+              size_bytes = $_.Length
+            }
+          }
+
+          $builtAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+          $manifest = [ordered]@{
+            id                        = $meta.id
+            name                      = $meta.name
+            repo                      = $meta.repo
+            version                   = $version
+            commit                    = $commit
+            upstream                  = $meta.upstream
+            upstream_commit           = $meta.upstream_commit
+            platform                  = 'windows-x64'
+            target                    = $target
+            binary_name               = 'HungerStrike.exe'
+            cargo_binary_name         = 'hungerstrike-rust-desktop.exe'
+            archive                   = $archiveName
+            launcher_portable_archive = $launcherPortableArchive
+            ui_theme                  = $meta.ui_theme
+            sha256                    = $guiHash
+            binary_sha256             = $guiHash
+            size_bytes                = $guiSize
+            built_at_utc              = $builtAt
+            checksums                 = $checksums
+            files                     = @($fileEntries)
+          }
+
+          $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+          $stageManifestPath = Join-Path $stage 'build-manifest.json'
+          [System.IO.File]::WriteAllText($stageManifestPath, ($manifest | ConvertTo-Json -Depth 6) + "`n", $utf8NoBom)
+
+          # Build ZIP with guaranteed POSIX forward-slash entry paths for cross-platform & PWDS-Strike-Launcher compatibility
+          $zipPath = Join-Path $dist $archiveName
+          python -c @"
+          import pathlib, zipfile
+          stage = pathlib.Path(r'$stage')
+          out = pathlib.Path(r'$zipPath')
+          with zipfile.ZipFile(out, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+              for path in sorted(stage.rglob('*')):
+                  if path.is_file():
+                      zf.write(path, path.relative_to(stage).as_posix())
+          "@
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $zipPath)) {
+            throw 'Failed to create portable ZIP archive.'
+          }
+
+          $launcherZipPath = Join-Path $dist $launcherPortableArchive
+          Copy-Item -LiteralPath $zipPath -Destination $launcherZipPath -Force
+
+          $zipHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $zipSize = (Get-Item -LiteralPath $zipPath).Length
+
+          $manifest['archive_sha256'] = $zipHash
+          $manifest['archive_size_bytes'] = $zipSize
+          $distManifestPath = Join-Path $dist 'build-manifest.json'
+          [System.IO.File]::WriteAllText($distManifestPath, ($manifest | ConvertTo-Json -Depth 6) + "`n", $utf8NoBom)
+
+          [System.IO.File]::WriteAllText(
+            (Join-Path $dist "$archiveName.sha256"),
+            "$zipHash  $archiveName`n",
+            $utf8NoBom
+          )
+          $sums = @(
+            "$zipHash  $archiveName"
+            "$zipHash  $launcherPortableArchive"
+            "$guiHash  HungerStrike.exe"
+          )
+          [System.IO.File]::WriteAllText(
+            (Join-Path $dist 'SHA256SUMS.txt'),
+            ($sums -join "`n") + "`n",
+            $utf8NoBom
+          )
+
+          # Verify portable archive contains required root binary, metadata, recipes, and 3D models with POSIX slashes
+          python -c @"
+          import zipfile
+          with zipfile.ZipFile(r'$zipPath', 'r') as zf:
+              names = set(zf.namelist())
+              assert all('\\' not in n for n in names), 'ZIP contains Windows backslashes'
+              for req in [
+                  'HungerStrike.exe',
+                  'build-manifest.json',
+                  'strike-app.json',
+                  'PROJECT.md',
+                  'README.md',
+                  'assets/recipes.json',
+                  'assets/branding/HungerStrike-geometric.png',
+                  'assets/ocr/NOTICE.md',
+                  'assets/models/polyhaven/long_life_food/generic_milk.gltf',
+              ]:
+                  assert req in names, f'Missing required entry in portable ZIP: {req}'
+              assert not any(n.startswith('assets/screenshots/') for n in names), 'Screenshot gallery leaked into portable ZIP'
+          "@
+          if ($LASTEXITCODE -ne 0) { throw 'Portable ZIP layout validation failed.' }
+
+          Remove-Item -LiteralPath $stage -Recurse -Force
+          Write-Host "GUI (HungerStrike.exe): $([math]::Round($guiSize / 1MB, 2)) MiB  sha256=$guiHash"
+          Write-Host "ZIP ($archiveName): $([math]::Round($zipSize / 1MB, 2)) MiB  sha256=$zipHash"
+
+      - name: Upload Windows x64 release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HungerStrike-windows-x64
+          path: |
+            dist/HungerStrike-windows-x64.zip
+            dist/hungerstrike-*-windows-x64-portable.zip
+            dist/build-manifest.json
+            dist/HungerStrike-windows-x64.zip.sha256
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build-windows-x64
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Windows x64 release artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: HungerStrike-windows-x64
+          path: dist
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/HungerStrike-windows-x64.zip
+            dist/hungerstrike-*-windows-x64-portable.zip
+            dist/build-manifest.json
+            dist/HungerStrike-windows-x64.zip.sha256
+            dist/SHA256SUMS.txt

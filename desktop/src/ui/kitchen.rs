@@ -48,10 +48,10 @@ pub(super) fn cycle_visible_lot(state: &mut AppState, delta: i32) {
 }
 
 pub(super) fn draw_workspace(ctx: &egui::Context, state: &mut AppState) {
-    let left_panel = egui::SidePanel::left("storage_rail")
+    egui::SidePanel::left("storage_rail")
         .resizable(true)
         .default_width(324.0)
-        .width_range(280.0..=440.0)
+        .width_range(260.0..=440.0)
         .frame(
             egui::Frame::default()
                 .fill(theme::panel())
@@ -69,12 +69,11 @@ pub(super) fn draw_workspace(ctx: &egui::Context, state: &mut AppState) {
                 .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
                 .show(ui, |ui| draw_inventory_rail(ui, state));
         });
-    let left_edge = left_panel.response.rect.right();
 
     egui::SidePanel::right("lot_details")
         .resizable(true)
         .default_width(316.0)
-        .width_range(276.0..=430.0)
+        .width_range(260.0..=430.0)
         .frame(
             egui::Frame::default()
                 .fill(theme::panel())
@@ -132,9 +131,11 @@ pub(super) fn draw_workspace(ctx: &egui::Context, state: &mut AppState) {
             });
         });
 
-    // Floating 3D Viewport HUD card anchored dynamically beside the resizable left rail.
+    // Floating 3D Viewport HUD card bounded strictly inside the central 3D viewport rectangle.
+    let viewport_rect = ctx.available_rect();
+    let max_hud_width = (viewport_rect.width() - 28.0).max(160.0);
     egui::Area::new("scene_caption".into())
-        .fixed_pos(egui::pos2(left_edge + 14.0, 56.0))
+        .fixed_pos(viewport_rect.min + egui::vec2(14.0, 12.0))
         .show(ctx, |ui| {
             egui::Frame::default()
                 .fill(theme::hud_backdrop())
@@ -142,6 +143,7 @@ pub(super) fn draw_workspace(ctx: &egui::Context, state: &mut AppState) {
                 .corner_radius(9)
                 .inner_margin(egui::Margin::symmetric(14, 10))
                 .show(ui, |ui| {
+                    ui.set_max_width(max_hud_width);
                     section_eyebrow(ui, "KITCHEN  /  3D STORAGE VIEW");
                     ui.label(
                         RichText::new(match state.zone.as_str() {

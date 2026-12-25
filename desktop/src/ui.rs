@@ -703,6 +703,11 @@ fn draw_studio_header(ctx: &egui::Context, state: &mut AppState) {
                 .inner_margin(egui::Margin::symmetric(14, 7)),
         )
         .show(ctx, |ui| {
+            let bar_width = ui.available_width();
+            let compact_bar = bar_width < 1240.0;
+            let show_tab_badges = bar_width >= 1120.0;
+            let tab_min_w = if compact_bar { 64.0 } else { 82.0 };
+
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 if let Some(logo) = &logo {
@@ -767,7 +772,7 @@ fn draw_studio_header(ctx: &egui::Context, state: &mut AppState) {
 
                 for (key, label, badge, tab, hint) in tabs {
                     let selected = state.tab == tab;
-                    let display = match badge {
+                    let display = match badge.filter(|_| show_tab_badges) {
                         Some(b) => format!("{key}  {label} · {b}"),
                         None => format!("{key}  {label}"),
                     };
@@ -789,7 +794,7 @@ fn draw_studio_header(ctx: &egui::Context, state: &mut AppState) {
                             egui::Stroke::NONE
                         })
                         .corner_radius(7)
-                        .min_size(egui::vec2(82.0, 30.0));
+                        .min_size(egui::vec2(tab_min_w, 30.0));
                     if ui.add(button).on_hover_text(hint).clicked() {
                         let _ = state.dispatch(AppAction::Navigate(tab));
                     }
@@ -807,12 +812,14 @@ fn draw_studio_header(ctx: &egui::Context, state: &mut AppState) {
                         state.show_shortcuts = !state.show_shortcuts;
                     }
                     theme_segmented_picker(ui, state, true);
-                    pill_badge(
-                        ui,
-                        "LOCAL SQLITE · OFFLINE",
-                        theme::muted(),
-                        theme::surface(),
-                    );
+                    if !compact_bar {
+                        pill_badge(
+                            ui,
+                            "LOCAL SQLITE · OFFLINE",
+                            theme::muted(),
+                            theme::surface(),
+                        );
+                    }
                     if state.synthetic_banner {
                         pill_badge(ui, "SYNTHETIC TEST DATA", theme::warn(), theme::warn_fill());
                     }

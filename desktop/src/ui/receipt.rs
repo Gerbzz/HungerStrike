@@ -113,12 +113,23 @@ fn ensure_preview_texture(ctx: &egui::Context, state: &mut AppState) {
 
 pub(super) fn draw_workspace(ctx: &egui::Context, state: &mut AppState) {
     ensure_preview_texture(ctx, state);
+    let win_w = ctx.content_rect().width();
+    let summary_default_w = if win_w < 1180.0 {
+        (win_w * 0.24).clamp(240.0, 316.0)
+    } else {
+        316.0
+    };
+    let photo_default_w = if win_w < 1180.0 {
+        (win_w * 0.26).clamp(230.0, 370.0)
+    } else {
+        370.0
+    };
 
     // Resizable right reconciliation & confirmation inspector.
     egui::SidePanel::right("receipt_review_summary")
         .resizable(true)
-        .default_width(316.0)
-        .width_range(280.0..=440.0)
+        .default_width(summary_default_w)
+        .width_range(236.0..=440.0)
         .frame(
             egui::Frame::default()
                 .fill(theme::panel())
@@ -137,8 +148,8 @@ pub(super) fn draw_workspace(ctx: &egui::Context, state: &mut AppState) {
     if state.receipt_preview.is_some() && state.show_receipt_photo {
         egui::SidePanel::left("receipt_photo_split")
             .resizable(true)
-            .default_width(370.0)
-            .width_range(270.0..=620.0)
+            .default_width(photo_default_w)
+            .width_range(220.0..=620.0)
             .frame(
                 egui::Frame::default()
                     .fill(theme::panel())

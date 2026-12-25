@@ -1,0 +1,30 @@
+{
+  "id": "hungerstrike",
+  "name": "HungerStrike",
+  "repo": "Gerbzz/HungerStrike",
+  "publisher": "PWDS",
+  "bundle_id": "com.pwds.hungerstrike",
+  "version": "0.1.0",
+  "category": "Kitchen & Household Inventory",
+  "desktop_categories": [
+    "Utility"
+  ],
+  "lane": "bucket_b",
+  "upstream": null,
+  "upstream_commit": null,
+  "stack": "rust-bevy-egui-sqlite-ocrs",
+  "binary_name": "HungerStrike.exe",
+  "cargo_gui_bin": "hungerstrike-rust-desktop",
+  "portable_zip_pattern": "HungerStrike-windows-x64.zip",
+  "appdata_dir": "%LOCALAPPDATA%\\HungerStrike",
+  "data_dir_env": "HUNGERSTRIKE_DATA_DIR",
+  "assets_dir_env": "HUNGERSTRIKE_ASSETS_DIR",
+  "ui_theme": "pwds-dark-studio",
+  "release_workflow": ".github/workflows/release-windows.yml",
+  "file_associations": [
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".json"
+  ]
+}
