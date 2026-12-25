@@ -1,13 +1,15 @@
-//! Original, procedural kitchen visuals for the local Rust preview.
-//! The receipt ledger and inventory decisions remain in hungerstrike-core.
+//! Original procedural 3D kitchen studio with pointer-drag orbit, scroll zoom,
+//! and cohesive PWDS Strike Dark-Studio / Light architectural lighting.
+//! The receipt ledger and inventory decisions remain in `hungerstrike-core`.
 
 mod food;
 
 use bevy::asset::RenderAssetUsages;
+use bevy::input::mouse::{MouseMotion, MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 use bevy::render::render_resource::PrimitiveTopology;
 
-use crate::{AppAction, AppState};
+use crate::{AppAction, AppState, Tab};
 
 const FRIDGE_X: f32 = -1.55;
 const PANTRY_X: f32 = 3.05;
@@ -96,21 +98,22 @@ fn palette(materials: &mut Assets<StandardMaterial>) -> Palette {
         floor: material(materials, (0.80, 0.79, 0.75), 0.0, 0.88, 1.0),
         wall: material(materials, (0.87, 0.89, 0.88), 0.0, 0.95, 1.0),
         tile: material(materials, (0.74, 0.81, 0.81), 0.0, 0.62, 1.0),
-        enamel: material(materials, (0.86, 0.91, 0.90), 0.10, 0.38, 1.0),
+        enamel: material(materials, (0.86, 0.91, 0.90), 0.14, 0.34, 1.0),
         liner: material(materials, (0.88, 0.93, 0.91), 0.0, 0.55, 1.0),
-        enamel_shade: material(materials, (0.63, 0.74, 0.74), 0.08, 0.43, 1.0),
+        enamel_shade: material(materials, (0.63, 0.74, 0.74), 0.12, 0.40, 1.0),
         gasket: material(materials, (0.19, 0.30, 0.31), 0.0, 0.80, 1.0),
-        metal: material(materials, (0.62, 0.70, 0.72), 0.78, 0.27, 1.0),
-        dark_metal: material(materials, (0.25, 0.34, 0.35), 0.65, 0.42, 1.0),
-        glass: material(materials, (0.82, 0.91, 0.89), 0.0, 0.19, 0.22),
-        ghost_shell: material(materials, (0.82, 0.91, 0.90), 0.12, 0.36, 0.33),
-        plastic: material(materials, (0.88, 0.96, 0.94), 0.0, 0.27, 0.58),
-        shadow: material(materials, (0.20, 0.26, 0.27), 0.0, 1.0, 0.16),
-        shadow_soft: material(materials, (0.22, 0.28, 0.27), 0.0, 1.0, 0.045),
-        wood: material(materials, (0.60, 0.43, 0.29), 0.0, 0.68, 1.0),
-        wood_edge: material(materials, (0.39, 0.27, 0.18), 0.0, 0.72, 1.0),
-        counter: material(materials, (0.90, 0.87, 0.79), 0.0, 0.31, 1.0),
-        focus: material(materials, (0.18, 0.69, 0.64), 0.18, 0.34, 1.0),
+        metal: material(materials, (0.68, 0.73, 0.78), 0.82, 0.24, 1.0),
+        dark_metal: material(materials, (0.24, 0.29, 0.34), 0.70, 0.38, 1.0),
+        glass: material(materials, (0.82, 0.91, 0.89), 0.0, 0.18, 0.22),
+        ghost_shell: material(materials, (0.82, 0.91, 0.90), 0.14, 0.34, 0.30),
+        plastic: material(materials, (0.88, 0.96, 0.94), 0.0, 0.25, 0.58),
+        shadow: material(materials, (0.12, 0.15, 0.19), 0.0, 1.0, 0.20),
+        shadow_soft: material(materials, (0.14, 0.17, 0.21), 0.0, 1.0, 0.06),
+        wood: material(materials, (0.58, 0.41, 0.27), 0.0, 0.65, 1.0),
+        wood_edge: material(materials, (0.37, 0.25, 0.17), 0.0, 0.70, 1.0),
+        counter: material(materials, (0.90, 0.87, 0.79), 0.0, 0.30, 1.0),
+        // Strike-orange selection ring by default; switches dynamically with theme.
+        focus: material(materials, (0.976, 0.451, 0.086), 0.22, 0.30, 1.0),
         banana: material(materials, (0.96, 0.73, 0.25), 0.0, 0.73, 1.0),
         leaf: material(materials, (0.21, 0.52, 0.30), 0.0, 0.84, 1.0),
         milk: material(materials, (0.94, 0.94, 0.85), 0.0, 0.54, 1.0),
@@ -242,7 +245,7 @@ fn chamfered_cuboid(size: Vec3, bevel: f32) -> Mesh {
                 Vec3::new(sx * h.x, -e.y, sz * e.z),
                 Vec3::new(sx * e.x, -e.y, sz * h.z),
                 Vec3::new(sx * e.x, e.y, sz * h.z),
-                Vec3::new(sx * h.x, e.y, sz * e.z),
+                Vec3::new(sx * e.x, e.y, sz * e.z),
             );
         }
     }
@@ -367,14 +370,14 @@ pub fn setup(
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let p = palette(&mut materials);
-    commands.insert_resource(ClearColor(Color::srgb(0.91, 0.93, 0.92)));
+    commands.insert_resource(ClearColor(Color::srgb(0.067, 0.075, 0.094)));
     commands.spawn((
         Camera3d::default(),
         Transform::from_xyz(4.2, 4.1, 9.2).looking_at(Vec3::new(0.0, 1.5, -0.6), Vec3::Y),
     ));
     commands.spawn((
         DirectionalLight {
-            illuminance: 4_200.0,
+            illuminance: 3_600.0,
             shadows_enabled: false,
             ..default()
         },
@@ -382,7 +385,7 @@ pub fn setup(
     ));
     commands.spawn((
         PointLight {
-            intensity: 395_000.0,
+            intensity: 410_000.0,
             range: 18.0,
             shadows_enabled: false,
             ..default()
@@ -391,17 +394,17 @@ pub fn setup(
     ));
     commands.spawn((
         PointLight {
-            intensity: 95_000.0,
-            range: 4.0,
-            color: Color::srgb(1.0, 0.96, 0.90),
+            intensity: 115_000.0,
+            range: 4.2,
+            color: Color::srgb(1.0, 0.95, 0.88),
             shadows_enabled: false,
             ..default()
         },
         Transform::from_xyz(FRIDGE_X, 2.5, -0.6),
     ));
     commands.insert_resource(GlobalAmbientLight {
-        color: Color::srgb(0.92, 0.96, 1.0),
-        brightness: 82.0,
+        color: Color::srgb(0.76, 0.82, 0.94),
+        brightness: 60.0,
         ..default()
     });
 
@@ -472,7 +475,6 @@ pub fn setup(
 #[allow(clippy::approx_constant)]
 fn build_fridge(commands: &mut Commands, meshes: &mut Assets<Mesh>, p: &Palette) {
     let x = FRIDGE_X;
-    // The cabinet is a hollow, thick shell; shelf hardware and food remain visible.
     for (size, at, material) in [
         (
             Vec3::new(0.11, 3.18, 1.68),
@@ -523,7 +525,6 @@ fn build_fridge(commands: &mut Commands, meshes: &mut Assets<Mesh>, p: &Palette)
         Vec3::new(x + 1.04, 1.60, -0.72),
     );
     commands.entity(side).insert(ShellPanel);
-    // Narrow round edge rolls catch light without hiding the hollow cabinet.
     for side in [-1.0, 1.0] {
         for z in [-1.53, 0.09] {
             rail(
@@ -553,7 +554,6 @@ fn build_fridge(commands: &mut Commands, meshes: &mut Assets<Mesh>, p: &Palette)
             0.055,
         );
     }
-    // Dark door opening perimeter and magnetic gasket seat.
     for side in [-1.0, 1.0] {
         block(
             commands,
@@ -587,7 +587,6 @@ fn build_fridge(commands: &mut Commands, meshes: &mut Assets<Mesh>, p: &Palette)
             Vec3::new(1.73, 0.032, 1.34),
             Vec3::new(x, y, -0.72),
         );
-        // The darker rear lip separates each glass shelf from the back liner.
         block(
             commands,
             meshes,
@@ -595,8 +594,6 @@ fn build_fridge(commands: &mut Commands, meshes: &mut Assets<Mesh>, p: &Palette)
             Vec3::new(1.73, 0.045, 0.035),
             Vec3::new(x, y + 0.01, -1.39),
         );
-        // Fine supports under the clearer shelf give it depth without
-        // presenting decorative geometry as additional stock.
         for offset in [-0.55, 0.0, 0.55] {
             rail(
                 commands,
@@ -635,7 +632,6 @@ fn build_fridge(commands: &mut Commands, meshes: &mut Assets<Mesh>, p: &Palette)
             0.022,
         );
     }
-    // Two inset translucent crisper drawers with distinct lips and handles.
     for dx in [-0.45, 0.45] {
         block(
             commands,
@@ -660,7 +656,6 @@ fn build_fridge(commands: &mut Commands, meshes: &mut Assets<Mesh>, p: &Palette)
             0.014,
         );
     }
-    // Air vents and freezer shelf repeat the fine mechanical rhythm in the reference.
     for i in 0..12 {
         block(
             commands,
@@ -1024,7 +1019,6 @@ fn build_counter(commands: &mut Commands, meshes: &mut Assets<Mesh>, p: &Palette
             0.013,
         );
     }
-    // A simple inset sink provides context without competing with the fridge.
     block(
         commands,
         meshes,
@@ -1057,28 +1051,64 @@ fn build_counter(commands: &mut Commands, meshes: &mut Assets<Mesh>, p: &Palette
     );
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn camera_controls(
     keys: Res<ButtonInput<KeyCode>>,
+    mouse_buttons: Res<ButtonInput<MouseButton>>,
+    mut mouse_motion: MessageReader<MouseMotion>,
+    mut mouse_wheel: MessageReader<MouseWheel>,
     time: Res<Time>,
     mut state: ResMut<AppState>,
     mut camera: Single<&mut Transform, With<Camera3d>>,
 ) {
-    let amount = time.delta_secs() * 1.5;
-    if keys.pressed(KeyCode::ArrowLeft) {
-        state.camera_yaw -= amount;
+    let viewport_active = state.tab == Tab::Kitchen
+        && !state.egui_using_pointer
+        && !state.show_about
+        && !state.show_shortcuts;
+
+    // Pointer-drag orbit & scroll-wheel zoom when hovering the 3D kitchen viewport.
+    let mut drag_delta = Vec2::ZERO;
+    for motion in mouse_motion.read() {
+        drag_delta += motion.delta;
     }
-    if keys.pressed(KeyCode::ArrowRight) {
-        state.camera_yaw += amount;
+    if viewport_active
+        && (mouse_buttons.pressed(MouseButton::Right)
+            || mouse_buttons.pressed(MouseButton::Middle)
+            || mouse_buttons.pressed(MouseButton::Left))
+        && drag_delta.length_squared() > 0.0
+    {
+        state.camera_yaw = (state.camera_yaw - drag_delta.x * 0.0055).clamp(-1.45, 1.45);
+        state.camera_pitch = (state.camera_pitch + drag_delta.y * 0.004).clamp(0.20, 0.72);
     }
-    if keys.pressed(KeyCode::ArrowUp) {
-        state.camera_distance = (state.camera_distance - amount * 3.0).max(5.8);
+
+    let mut wheel_lines = 0.0_f32;
+    for wheel in mouse_wheel.read() {
+        wheel_lines += match wheel.unit {
+            MouseScrollUnit::Line => wheel.y,
+            MouseScrollUnit::Pixel => wheel.y / MouseScrollUnit::SCROLL_UNIT_CONVERSION_FACTOR,
+        };
     }
-    if keys.pressed(KeyCode::ArrowDown) {
-        state.camera_distance = (state.camera_distance + amount * 3.0).min(15.0);
+    if viewport_active && wheel_lines.abs() > 0.0 {
+        state.camera_distance = (state.camera_distance - wheel_lines * 0.65).clamp(5.4, 15.0);
     }
+
+    if !state.egui_wants_keyboard {
+        let amount = time.delta_secs() * 1.5;
+        if keys.pressed(KeyCode::ArrowLeft) {
+            state.camera_yaw = (state.camera_yaw - amount).clamp(-1.45, 1.45);
+        }
+        if keys.pressed(KeyCode::ArrowRight) {
+            state.camera_yaw = (state.camera_yaw + amount).clamp(-1.45, 1.45);
+        }
+        if keys.pressed(KeyCode::ArrowUp) {
+            state.camera_distance = (state.camera_distance - amount * 3.0).max(5.4);
+        }
+        if keys.pressed(KeyCode::ArrowDown) {
+            state.camera_distance = (state.camera_distance + amount * 3.0).min(15.0);
+        }
+    }
+
     let focus = match state.zone.as_str() {
-        // Leave room for the open door while keeping the far pantry outside
-        // the fridge composition at both supported capture widths.
         "fridge" => Vec3::new(FRIDGE_X - 0.18, 1.57, -0.66),
         "freezer" => Vec3::new(FRIDGE_X, 2.64, -0.66),
         "pantry" => Vec3::new(PANTRY_X, 1.48, -0.65),
@@ -1092,8 +1122,9 @@ pub fn camera_controls(
             _ => 0.94,
         };
     let yaw = state.camera_yaw;
-    let desired = focus + Vec3::new(yaw.sin() * distance, distance * 0.39, yaw.cos() * distance);
-    let easing = 1.0 - (-time.delta_secs() * 3.5).exp();
+    let pitch = state.camera_pitch;
+    let desired = focus + Vec3::new(yaw.sin() * distance, distance * pitch, yaw.cos() * distance);
+    let easing = 1.0 - (-time.delta_secs() * 4.5).exp();
     camera.translation = camera.translation.lerp(desired, easing);
     let wanted = (focus - camera.translation).normalize_or_zero();
     if wanted.length_squared() > 0.0 {
@@ -1104,7 +1135,7 @@ pub fn camera_controls(
     }
 }
 
-#[allow(clippy::too_many_arguments)] // Bevy system parameters
+#[allow(clippy::too_many_arguments)]
 pub fn sync_visuals(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -1191,7 +1222,7 @@ pub fn animate_visuals(time: Res<Time>, mut doors: Query<(&mut ZoneDoor, &mut Tr
     }
 }
 
-/// Light (original) or dark room settings for the virtual kitchen.
+/// Light (daylight) or PWDS Strike Dark-Studio room settings.
 struct RoomLook {
     clear: (f32, f32, f32),
     floor: (f32, f32, f32),
@@ -1199,6 +1230,7 @@ struct RoomLook {
     tile: (f32, f32, f32),
     liner: (f32, f32, f32),
     counter: (f32, f32, f32),
+    focus: (f32, f32, f32),
     ambient: (f32, f32, f32),
     ambient_brightness: f32,
     key_illuminance: f32,
@@ -1211,23 +1243,25 @@ const LIGHT_ROOM: RoomLook = RoomLook {
     tile: (0.74, 0.81, 0.81),
     liner: (0.88, 0.93, 0.91),
     counter: (0.90, 0.87, 0.79),
+    focus: (0.976, 0.451, 0.086),
     ambient: (0.92, 0.96, 1.0),
     ambient_brightness: 82.0,
     key_illuminance: 4_200.0,
 };
 
-/// An evening kitchen: darker room surfaces so the light appliances and the
-/// warm fridge interior stand out against the dark app panels.
+/// PWDS Strike Dark-Studio kitchen: `#111318` slate backdrop with crisp
+/// architectural surfaces and a Strike-orange selection ring.
 const DARK_ROOM: RoomLook = RoomLook {
-    clear: (0.075, 0.085, 0.092),
-    floor: (0.30, 0.29, 0.27),
-    wall: (0.20, 0.235, 0.245),
-    tile: (0.19, 0.29, 0.30),
-    liner: (0.28, 0.35, 0.35),
-    counter: (0.62, 0.58, 0.50),
-    ambient: (0.70, 0.80, 0.95),
-    ambient_brightness: 55.0,
-    key_illuminance: 3_400.0,
+    clear: (0.067, 0.075, 0.094),
+    floor: (0.18, 0.19, 0.23),
+    wall: (0.13, 0.15, 0.19),
+    tile: (0.16, 0.20, 0.25),
+    liner: (0.24, 0.28, 0.33),
+    counter: (0.50, 0.47, 0.43),
+    focus: (0.976, 0.451, 0.086),
+    ambient: (0.76, 0.82, 0.94),
+    ambient_brightness: 60.0,
+    key_illuminance: 3_600.0,
 };
 
 fn room_look(dark: bool) -> &'static RoomLook {
@@ -1238,7 +1272,7 @@ fn room_look(dark: bool) -> &'static RoomLook {
     }
 }
 
-/// Re-colour the room, background and lighting when the theme changes.
+/// Re-colour the room, background, focus ring and lighting when the theme changes.
 pub fn apply_scene_theme(
     state: Res<AppState>,
     palette: Option<Res<Palette>>,
@@ -1267,6 +1301,7 @@ pub fn apply_scene_theme(
         (&palette.tile, look.tile),
         (&palette.liner, look.liner),
         (&palette.counter, look.counter),
+        (&palette.focus, look.focus),
     ] {
         if let Some(material) = materials.get_mut(handle) {
             material.base_color = Color::srgb(rgb.0, rgb.1, rgb.2);
@@ -1398,7 +1433,6 @@ mod tests {
                 world.resource_mut::<crate::AppState>().lot_id.clear();
             }
 
-            // Imported glTFs can have grouping nodes between the lot and a mesh.
             let group = world.spawn((Transform::IDENTITY, ChildOf(root))).id();
             let nested_mesh = world
                 .spawn((
@@ -1415,9 +1449,6 @@ mod tests {
 
     #[test]
     fn imported_generic_milk_mesh_ray_hits_a_selectable_lot() {
-        // This exercises Bevy's real mesh raycast against bundled glTF geometry,
-        // then sends a synthetic click to the existing ancestry observer. It
-        // does not exercise an OS pointer or a rendered camera.
         let asset_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../assets");
         let mut app = App::new();
         app.add_plugins((

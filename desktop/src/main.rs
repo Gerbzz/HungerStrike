@@ -19,7 +19,7 @@ use hungerstrike_core::{
 };
 use std::{
     collections::HashSet,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex,
@@ -27,8 +27,12 @@ use std::{
     thread::JoinHandle,
 };
 
+pub const DEFAULT_CAMERA_YAW: f32 = 0.36;
+pub const DEFAULT_CAMERA_PITCH: f32 = 0.39;
+pub const DEFAULT_CAMERA_DISTANCE: f32 = 8.8;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Tab {
+pub(crate) enum Tab {
     Kitchen,
     Receipt,
     Meals,
@@ -36,21 +40,21 @@ enum Tab {
     Data,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum MealFilter {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MealFilter {
     CookNow,
     UseSoon,
     PlanNext,
 }
 
 #[derive(Clone, Copy)]
-enum ReceiptCommit {
+pub(crate) enum ReceiptCommit {
     New,
     Separate,
     Correct,
 }
 
-enum AppAction {
+pub(crate) enum AppAction {
     Navigate(Tab),
     SelectZone(String),
     SelectLot(String),
@@ -76,55 +80,70 @@ enum AppAction {
 
 struct OcrTask {
     cancel: Arc<AtomicBool>,
-    handle: JoinHandle<Result<String, ocr::OcrError>>,
+    handle: JoinHandle<Result<ocr::OcrScanOutput, ocr::OcrError>>,
 }
 
 #[derive(Resource)]
-struct AppState {
-    store: Mutex<Store>,
-    snapshot: AppSnapshot,
-    tab: Tab,
-    draft: Option<ReceiptDraft>,
-    raw_text: String,
-    message: String,
-    zone: String,
-    lot_id: String,
-    quantity: String,
-    expiry_text: String,
+pub(crate) struct AppState {
+    pub store: Mutex<Store>,
+    pub snapshot: AppSnapshot,
+    pub tab: Tab,
+    pub draft: Option<ReceiptDraft>,
+    pub raw_text: String,
+    pub message: String,
+    pub zone: String,
+    pub lot_id: String,
+    pub quantity: String,
+    pub expiry_text: String,
+    pub stock_search: String,
+    pub meal_search: String,
     /// Set for the isolated synthetic capture routes; shows a persistent label.
-    synthetic_banner: bool,
-    /// Saved theme choice (Light by default).
-    theme_pref: theme::ThemePref,
+    pub synthetic_banner: bool,
+    /// Saved theme choice (PWDS Strike Dark Studio by default).
+    pub theme_pref: theme::ThemePref,
     /// Operating-system preference reported by the window system, if any.
-    system_dark: Option<bool>,
+    pub system_dark: Option<bool>,
     /// Theme in effect this frame.
-    dark: bool,
+    pub dark: bool,
     /// Theme the egui style was last built for.
-    applied_dark: Option<bool>,
-    category: String,
-    reference_date: String,
-    week_start: u8,
-    weekly_budget: i64,
-    monthly_budget: i64,
-    weekly_budget_text: String,
-    monthly_budget_text: String,
-    backup_bytes: Option<Vec<u8>>,
-    backup_preview: Option<ImportPreview>,
-    source_match: Option<(String, String)>,
-    separate_ack: bool,
+    pub applied_dark: Option<bool>,
+    pub category: String,
+    pub reference_date: String,
+    pub week_start: u8,
+    pub weekly_budget: i64,
+    pub monthly_budget: i64,
+    pub weekly_budget_text: String,
+    pub monthly_budget_text: String,
+    pub backup_bytes: Option<Vec<u8>>,
+    pub backup_preview: Option<ImportPreview>,
+    pub source_match: Option<(String, String)>,
+    pub separate_ack: bool,
     ocr_task: Option<OcrTask>,
-    style_ready: bool,
-    startup_complete: bool,
-    show_about: bool,
-    meal_filter: MealFilter,
-    selected_recipe_id: Option<String>,
-    batch_recipe_ids: HashSet<String>,
-    hold_launch_for_capture: bool,
-    dormouse_logo: Option<bevy_egui::egui::TextureHandle>,
-    pwds_logo: Option<bevy_egui::egui::TextureHandle>,
-    scene_dirty: bool,
-    camera_yaw: f32,
-    camera_distance: f32,
+    /// Transient decoded receipt photo + detected OCR bounding boxes.
+    /// Held strictly in RAM while reviewing a scanned receipt and cleared on confirm/discard.
+    pub receipt_preview: Option<ocr::OcrPreviewImage>,
+    pub receipt_texture: Option<bevy_egui::egui::TextureHandle>,
+    pub receipt_zoom: f32,
+    pub show_ocr_boxes: bool,
+    pub show_receipt_photo: bool,
+    pub style_ready: bool,
+    pub startup_complete: bool,
+    pub show_about: bool,
+    pub show_shortcuts: bool,
+    pub meal_filter: MealFilter,
+    pub selected_recipe_id: Option<String>,
+    pub batch_recipe_ids: HashSet<String>,
+    pub hold_launch_for_capture: bool,
+    pub dormouse_logo: Option<bevy_egui::egui::TextureHandle>,
+    pub pwds_logo: Option<bevy_egui::egui::TextureHandle>,
+    pub pwds_orange_logo: Option<bevy_egui::egui::TextureHandle>,
+    pub data_file_label: String,
+    pub scene_dirty: bool,
+    pub camera_yaw: f32,
+    pub camera_pitch: f32,
+    pub camera_distance: f32,
+    pub egui_using_pointer: bool,
+    pub egui_wants_keyboard: bool,
 }
 
 impl AppState {
@@ -150,6 +169,8 @@ impl AppState {
             lot_id: String::new(),
             quantity: "1".into(),
             expiry_text: String::new(),
+            stock_search: String::new(),
+            meal_search: String::new(),
             synthetic_banner: false,
             theme_pref,
             system_dark: None,
@@ -167,22 +188,43 @@ impl AppState {
             source_match: None,
             separate_ack: false,
             ocr_task: None,
+            receipt_preview: None,
+            receipt_texture: None,
+            receipt_zoom: 1.0,
+            show_ocr_boxes: true,
+            show_receipt_photo: true,
             style_ready: false,
             startup_complete: false,
             show_about: false,
+            show_shortcuts: false,
             meal_filter: MealFilter::CookNow,
             selected_recipe_id: None,
             batch_recipe_ids: HashSet::new(),
             hold_launch_for_capture: false,
             dormouse_logo: None,
             pwds_logo: None,
+            pwds_orange_logo: None,
+            data_file_label: String::new(),
             scene_dirty: true,
-            camera_yaw: 0.36,
-            camera_distance: 8.8,
+            camera_yaw: DEFAULT_CAMERA_YAW,
+            camera_pitch: DEFAULT_CAMERA_PITCH,
+            camera_distance: DEFAULT_CAMERA_DISTANCE,
+            egui_using_pointer: false,
+            egui_wants_keyboard: false,
         })
     }
 
-    fn refresh(&mut self) -> Result<(), String> {
+    pub fn ocr_running(&self) -> bool {
+        self.ocr_task.is_some()
+    }
+
+    pub fn reset_camera(&mut self) {
+        self.camera_yaw = DEFAULT_CAMERA_YAW;
+        self.camera_pitch = DEFAULT_CAMERA_PITCH;
+        self.camera_distance = DEFAULT_CAMERA_DISTANCE;
+    }
+
+    pub fn refresh(&mut self) -> Result<(), String> {
         let store = self.store.lock().map_err(|e| e.to_string())?;
         self.snapshot = snapshot(&store)?;
         if !self.lot_id.is_empty() {
@@ -212,10 +254,12 @@ impl AppState {
         self.scene_dirty = true;
         Ok(())
     }
-    fn export_backup_bytes(&self) -> Result<Vec<u8>, String> {
+
+    pub fn export_backup_bytes(&self) -> Result<Vec<u8>, String> {
         let store = self.store.lock().map_err(|e| e.to_string())?;
         export_backup(&store)?.to_bytes()
     }
+
     fn clear_receipt(&mut self) {
         if let Some(task) = self.ocr_task.take() {
             task.cancel.store(true, Ordering::Relaxed);
@@ -224,6 +268,9 @@ impl AppState {
         self.raw_text.clear();
         self.source_match = None;
         self.separate_ack = false;
+        self.receipt_preview = None;
+        self.receipt_texture = None;
+        self.receipt_zoom = 1.0;
     }
 
     fn set_draft_from_text(&mut self, text: String) -> Result<(), String> {
@@ -238,11 +285,8 @@ impl AppState {
         Ok(())
     }
 
-    /// Mark every purchase line in the draft as checked. The review screen
-    /// does this one line at a time; synthetic capture routes and tests call
-    /// it to stand in for the person doing the review.
     /// Recompute the theme in effect from the saved choice and the OS.
-    fn update_theme(&mut self) {
+    pub fn update_theme(&mut self) {
         let dark = theme::resolve_dark(self.theme_pref, self.system_dark);
         if dark != self.dark {
             self.dark = dark;
@@ -250,6 +294,8 @@ impl AppState {
         }
     }
 
+    /// Mark every purchase line in the draft as checked. Used ONLY by isolated
+    /// synthetic capture routes and unit tests; the UI requires per-line review.
     fn mark_all_reviewed(&mut self) {
         if let Some(draft) = self.draft.as_mut() {
             for item in &mut draft.items {
@@ -286,7 +332,7 @@ impl AppState {
         Ok(filled)
     }
 
-    fn poll_ocr(&mut self) {
+    pub fn poll_ocr(&mut self) {
         if !self
             .ocr_task
             .as_ref()
@@ -296,24 +342,36 @@ impl AppState {
         }
         let task = self.ocr_task.take().expect("finished OCR task");
         match task.handle.join() {
-            Ok(Ok(text)) => {
+            Ok(Ok(output)) => {
+                self.receipt_texture = None;
+                self.receipt_preview = Some(output.preview);
+                self.show_receipt_photo = true;
                 self.message = self
-                    .set_draft_from_text(text)
+                    .set_draft_from_text(output.text)
                     .map(|_| {
-                        "OCR draft ready. Check every line against the photo before confirming."
+                        "OCR draft ready. Compare every line side-by-side against the photo before confirming."
                             .into()
                     })
-                    .unwrap_or_else(|e| e);
+                    .unwrap_or_else(|e| {
+                        self.receipt_preview = None;
+                        e
+                    });
             }
-            Ok(Err(error)) => self.message = format!("{error}. Paste or type the receipt instead."),
+            Ok(Err(error)) => {
+                self.receipt_preview = None;
+                self.receipt_texture = None;
+                self.message = format!("{error}. Paste or type the receipt instead.");
+            }
             Err(_) => {
+                self.receipt_preview = None;
+                self.receipt_texture = None;
                 self.message =
-                    "Offline OCR stopped unexpectedly. Paste or type the receipt instead.".into()
+                    "Offline OCR stopped unexpectedly. Paste or type the receipt instead.".into();
             }
         }
     }
 
-    fn dispatch(&mut self, action: AppAction) -> Result<(), String> {
+    pub fn dispatch(&mut self, action: AppAction) -> Result<(), String> {
         match action {
             AppAction::Navigate(tab) => self.tab = tab,
             AppAction::SelectZone(zone) => {
@@ -393,6 +451,9 @@ impl AppState {
                 self.message = "Shopping item removed.".into();
             }
             AppAction::ParseReceipt => {
+                // Typing/pasting raw text supersedes any prior scanned photo preview.
+                self.receipt_preview = None;
+                self.receipt_texture = None;
                 self.set_draft_from_text(self.raw_text.clone())?;
                 self.message = "Review every field, including the date and uncertain lines.".into();
             }
@@ -405,7 +466,7 @@ impl AppState {
                 let cancel = Arc::new(AtomicBool::new(false));
                 let thread_cancel = cancel.clone();
                 let handle = std::thread::spawn(move || {
-                    ocr::extract_local_image_with_cancel(&bytes, &thread_cancel)
+                    ocr::extract_scan_with_cancel(&bytes, &thread_cancel)
                 });
                 self.ocr_task = Some(OcrTask { cancel, handle });
                 self.message = "Reading the photo on this computer. You can cancel.".into();
@@ -415,7 +476,9 @@ impl AppState {
                 self.message = if filled == 0 {
                     "No estimate available; the expiry stays unknown until you enter it.".into()
                 } else {
-                    format!("Estimated expiry added to {filled} line(s). Estimates are labelled; check the package.")
+                    format!(
+                        "Estimated expiry added to {filled} line(s). Estimates are labelled; check the package."
+                    )
                 };
             }
             AppAction::Commit(mode) => {
@@ -491,6 +554,46 @@ impl AppState {
     }
 }
 
+/// Resolve the runtime `assets/` directory from an explicit override, an
+/// `assets/` folder beside the executable (portable/release layout), or the
+/// workspace checkout when launched directly via Cargo.
+fn resolve_assets_dir(
+    override_dir: Option<PathBuf>,
+    exe_path: Option<&Path>,
+    cwd: Option<&Path>,
+) -> PathBuf {
+    if let Some(dir) = override_dir {
+        return dir;
+    }
+    if let Some(exe_dir) = exe_path.and_then(Path::parent) {
+        let adjacent = exe_dir.join("assets");
+        if adjacent.join("recipes.json").is_file() || adjacent.is_dir() {
+            return adjacent;
+        }
+        let mut cursor = Some(exe_dir);
+        for _ in 0..4 {
+            let Some(dir) = cursor else {
+                break;
+            };
+            let candidate = dir.join("assets");
+            if candidate.join("recipes.json").is_file() {
+                return candidate;
+            }
+            cursor = dir.parent();
+        }
+    }
+    if let Some(cwd) = cwd {
+        let candidate = cwd.join("assets");
+        if candidate.join("recipes.json").is_file() {
+            return candidate;
+        }
+    }
+    exe_path
+        .and_then(Path::parent)
+        .unwrap_or_else(|| Path::new("."))
+        .join("assets")
+}
+
 fn seed_unknown_visual_capture(state: &mut AppState) -> Result<(), String> {
     state.raw_text = include_str!("../../tests/fixtures/visual-unknown-items.txt").into();
     state.dispatch(AppAction::ParseReceipt)?;
@@ -502,8 +605,6 @@ fn seed_unknown_visual_capture(state: &mut AppState) -> Result<(), String> {
             name => return Err(format!("unexpected visual fixture item: {name}")),
         }
         .into();
-        // A person has explicitly resolved the category of each unfamiliar
-        // synthetic line before the demo writes inventory.
         item.uncertainty.retain(|flag| flag != "item unrecognized");
     }
     state.mark_all_reviewed();
@@ -529,8 +630,6 @@ fn seed_unknown_visual_capture(state: &mut AppState) -> Result<(), String> {
 fn main() {
     let path = platform::data_path();
     std::fs::create_dir_all(path.parent().expect("data folder")).expect("create local data folder");
-    // Earlier macOS/Linux builds kept data under the working directory. Copy
-    // it to the per-OS location once; the original files are left in place.
     let migrated_from = match platform::legacy_data_path() {
         Some(legacy) => match platform::migrate_legacy_data(&legacy, &path) {
             Ok(true) => Some(legacy),
@@ -567,6 +666,7 @@ fn main() {
         chrono::Local::now().date_naive().to_string()
     };
     let mut state = AppState::new(store, today).expect("read local inventory");
+    state.data_file_label = path.display().to_string();
     if let Some(note) = recovery {
         state.message = format!(
             "Your saved kitchen could not be read ({}), so a fresh one was started. The old file was kept, not deleted, as {} in the HungerStrike data folder.",
@@ -586,14 +686,11 @@ fn main() {
     }
     state.hold_launch_for_capture = demo.as_deref() == Some("launch");
     state.synthetic_banner = demo.is_some();
-    // Capture routes can preview a theme without saving it.
     if let Ok(theme) = std::env::var("HUNGERSTRIKE_CAPTURE_THEME") {
         state.theme_pref = theme::ThemePref::parse(Some(theme.as_str()));
         state.update_theme();
     }
     if demo.as_deref() == Some("receipt-photo") {
-        // Runs the bundled OCR on the SYNTHETIC labelled photo fixture; the
-        // draft is shown for review and nothing is written.
         state
             .dispatch(AppAction::StartOcr(
                 include_bytes!("../../tests/images/synthetic-receipt-photo.jpg").to_vec(),
@@ -645,7 +742,6 @@ fn main() {
                     item.expiry_date = Some("2026-10-07".into());
                 }
                 if item.name == "large eggs" {
-                    // Synthetic opt-in estimate so captures show the label.
                     item.expiry_date = Some("2026-10-24".into());
                     item.expiry_estimated = true;
                 }
@@ -748,15 +844,13 @@ fn main() {
         })
         .filter(|(width, height)| (1000..=1920).contains(width) && (700..=1200).contains(height))
         .unwrap_or((1440, 900));
-    let assets_dir = std::env::var_os("HUNGERSTRIKE_ASSETS_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            std::env::current_exe()
-                .expect("locate local executable")
-                .parent()
-                .expect("executable directory")
-                .join("assets")
-        });
+    let exe_path = std::env::current_exe().ok();
+    let cwd = std::env::current_dir().ok();
+    let assets_dir = resolve_assets_dir(
+        std::env::var_os("HUNGERSTRIKE_ASSETS_DIR").map(PathBuf::from),
+        exe_path.as_deref(),
+        cwd.as_deref(),
+    );
     platform::start_system_theme_watch();
     App::new()
         .insert_resource(state)
@@ -768,7 +862,7 @@ fn main() {
                 })
                 .set(WindowPlugin {
                     primary_window: Some(Window {
-                        title: "HungerStrike · local kitchen".into(),
+                        title: "HungerStrike — Local Kitchen Studio".into(),
                         resolution: resolution.into(),
                         resize_constraints: bevy::window::WindowResizeConstraints {
                             min_width: 1000.0,
@@ -810,8 +904,6 @@ fn sync_system_theme(
 ) {
     let mut system_dark = state.system_dark;
     if let Some(dark) = platform::portal_system_dark() {
-        // Linux: the desktop portal reports the colour scheme that winit
-        // does not expose on X11.
         system_dark = Some(dark);
     } else if system_dark.is_none() {
         if let Some(theme) = windows.iter().next().and_then(|window| window.window_theme) {
@@ -830,7 +922,10 @@ fn sync_system_theme(
 fn draw_ui(mut contexts: EguiContexts, mut state: ResMut<AppState>) -> Result {
     state.update_theme();
     state.poll_ocr();
-    ui::draw(contexts.ctx_mut()?, &mut state);
+    let ctx = contexts.ctx_mut()?;
+    ui::draw(ctx, &mut state);
+    state.egui_using_pointer = ctx.wants_pointer_input() || ctx.is_pointer_over_area();
+    state.egui_wants_keyboard = ctx.wants_keyboard_input();
     Ok(())
 }
 
@@ -845,7 +940,6 @@ fn capture_once(
         .and_then(|secs| secs.parse::<f32>().ok())
         .unwrap_or(2.0)
         .clamp(1.0, 60.0);
-    // Wait for any OCR job so a receipt-photo capture shows the real draft.
     if *captured || time.elapsed_secs() < delay || state.ocr_task.is_some() {
         return;
     }
@@ -859,11 +953,7 @@ fn capture_once(
 }
 
 /// With `HUNGERSTRIKE_CAPTURE_EXIT=1`, close normally after screenshot observers
-/// finish (the save observer writes synchronously). Do not send AppExit while
-/// the window is live: Bevy 0.18.1 can drop its last native window handle on the
-/// render thread and deadlock on macOS (bevyengine/bevy#23313, fixed by #23838).
-/// The normal close path marks ClosingWindow, lets rendering release the handle,
-/// then despawns the window on the next frame before WindowPlugin emits AppExit.
+/// finish (the save observer writes synchronously).
 fn exit_after_capture(
     _captured: On<ScreenshotCaptured>,
     windows: Query<Entity, With<bevy::window::PrimaryWindow>>,
@@ -895,8 +985,6 @@ mod tests {
             .single(app.world())
             .unwrap();
         let screenshot = app.world_mut().spawn_empty().id();
-        // This is the only test modifying this variable; restore it before
-        // assertions, and do not launch the application from unit tests.
         let previous = std::env::var_os("HUNGERSTRIKE_CAPTURE_EXIT");
         let mut disabled_requests = Vec::new();
         for flag in [None, Some("0"), Some("true")] {
@@ -1000,16 +1088,23 @@ mod tests {
     }
 
     #[test]
-    fn cancel_clears_temporary_ocr_and_review_state() {
+    fn cancel_clears_temporary_ocr_preview_and_review_state() {
         let store = Store::open_in_memory().unwrap();
         let mut state = AppState::new(store, "2026-10-03".into()).unwrap();
         state.raw_text = "VISA ENDING 1234".into();
+        state.receipt_preview = Some(ocr::OcrPreviewImage {
+            width: 8,
+            height: 8,
+            rgba: vec![0; 8 * 8 * 4],
+            boxes: Vec::new(),
+        });
         state.draft = Some(parse_text(
             "DATE 2026-10-03\nMILK 2% 1 GAL 4.29\nSUBTOTAL 4.29\nTAX 0.00\nTOTAL 4.29",
         ));
         state.dispatch(AppAction::CancelReceipt).unwrap();
         assert!(state.raw_text.is_empty());
         assert!(state.draft.is_none());
+        assert!(state.receipt_preview.is_none());
         assert_eq!(state.snapshot.receipt_count, 0);
     }
 
@@ -1183,8 +1278,6 @@ mod tests {
         }
     }
 
-    /// What a person does on the review screen for the SYNTHETIC R101 photo:
-    /// correct each line against the image and tick it as checked.
     fn correct_r101_draft(state: &mut AppState) {
         let draft = state.draft.as_mut().expect("OCR draft");
         draft.id = "R101".into();
@@ -1232,6 +1325,10 @@ mod tests {
         let mut state =
             AppState::new(Store::open_in_memory().unwrap(), "2026-10-12".into()).unwrap();
         load_photo(&mut state, photo);
+        assert!(
+            state.receipt_preview.is_some(),
+            "side-by-side preview is retained while reviewing"
+        );
         let draft = state.draft.clone().expect("bundled OCR returns a draft");
         assert!(
             draft.items.iter().all(|item| item.expiry_date.is_none()),
@@ -1244,7 +1341,6 @@ mod tests {
 
         correct_r101_draft(&mut state);
         assert!(review(state.draft.clone().unwrap()).is_ok());
-        // Totals reconcile, but nothing is saved until every line is checked.
         let error = state
             .dispatch(AppAction::Commit(ReceiptCommit::New))
             .unwrap_err();
@@ -1258,7 +1354,6 @@ mod tests {
             .unwrap_err()
             .contains("1 not checked"));
 
-        // Estimated expiry is opt-in, labelled and dated from purchase.
         state.dispatch(AppAction::EstimateExpiry(Some(1))).unwrap();
         let milk = &state.draft.as_ref().unwrap().items[1];
         assert_eq!(milk.expiry_date.as_deref(), Some("2026-10-19"));
@@ -1269,6 +1364,10 @@ mod tests {
         state
             .dispatch(AppAction::Commit(ReceiptCommit::New))
             .unwrap();
+        assert!(
+            state.receipt_preview.is_none(),
+            "preview image is cleared from memory once confirmed"
+        );
         assert_eq!(
             (state.snapshot.receipt_count, state.snapshot.cash_flow_cents),
             (1, 1542)
@@ -1281,13 +1380,10 @@ mod tests {
             .unwrap();
         assert!(milk.expiry_estimated);
 
-        // Importing the same photo again is recognised and does not double-spend.
         load_photo(&mut state, photo);
         assert!(state.source_match.is_some());
         correct_r101_draft(&mut state);
         state.mark_all_reviewed();
-        // The re-reviewed draft differs from the saved one (it has no milk
-        // estimate), so it is refused rather than silently merged or charged.
         let error = state
             .dispatch(AppAction::Commit(ReceiptCommit::New))
             .unwrap_err();
@@ -1296,7 +1392,6 @@ mod tests {
             (state.snapshot.receipt_count, state.snapshot.cash_flow_cents),
             (1, 1542)
         );
-        // An identical re-review is accepted as a no-op duplicate.
         state.dispatch(AppAction::EstimateExpiry(Some(1))).unwrap();
         state
             .dispatch(AppAction::Commit(ReceiptCommit::New))
@@ -1317,6 +1412,7 @@ mod tests {
             include_bytes!("../../tests/images/synthetic-receipt-truncated.png"),
         );
         assert!(state.draft.is_none());
+        assert!(state.receipt_preview.is_none());
         assert!(state.message.contains("not a readable PNG or JPEG"));
         assert_eq!(state.snapshot.receipt_count, 0);
 
@@ -1332,6 +1428,7 @@ mod tests {
         state.dispatch(AppAction::CancelReceipt).unwrap();
         assert!(state.ocr_task.is_none());
         assert!(state.draft.is_none());
+        assert!(state.receipt_preview.is_none());
         assert_eq!(state.snapshot.receipt_count, 0);
     }
 
@@ -1388,31 +1485,46 @@ mod tests {
     }
 
     #[test]
-    fn theme_choice_applies_immediately_persists_and_follows_system() {
+    fn theme_choice_defaults_to_dark_studio_persists_and_follows_system() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("inventory.sqlite");
         {
             let mut state =
                 AppState::new(Store::open(&path).unwrap(), "2026-10-18".into()).unwrap();
-            assert_eq!(state.theme_pref, theme::ThemePref::Light);
-            assert!(!state.dark, "light is the default");
-            state.system_dark = Some(true);
+            assert_eq!(state.theme_pref, theme::ThemePref::Dark);
+            assert!(state.dark, "PWDS Strike Dark Studio is the default");
+            state.system_dark = Some(false);
             state.update_theme();
-            assert!(!state.dark, "Light ignores the system preference");
+            assert!(state.dark, "Dark ignores a light OS preference");
             state
-                .dispatch(AppAction::SetTheme(theme::ThemePref::Dark))
+                .dispatch(AppAction::SetTheme(theme::ThemePref::Light))
                 .unwrap();
-            assert!(state.dark, "switching applies without a restart");
+            assert!(!state.dark, "switching applies without a restart");
             state
                 .dispatch(AppAction::SetTheme(theme::ThemePref::System))
                 .unwrap();
-            assert!(state.dark, "System follows a dark OS");
-            state.system_dark = Some(false);
-            state.update_theme();
             assert!(!state.dark, "System follows a light OS");
+            state.system_dark = Some(true);
+            state.update_theme();
+            assert!(state.dark, "System follows a dark OS");
         }
         let reopened = AppState::new(Store::open(&path).unwrap(), "2026-10-18".into()).unwrap();
         assert_eq!(reopened.theme_pref, theme::ThemePref::System);
-        assert!(!reopened.dark, "no OS report yet: System starts light");
+        assert!(reopened.dark, "no OS report yet: System starts dark");
+    }
+
+    #[test]
+    fn resolve_assets_dir_prefers_override_then_adjacent_then_workspace() {
+        let dir = tempfile::tempdir().unwrap();
+        let workspace_assets = dir.path().join("assets");
+        std::fs::create_dir_all(&workspace_assets).unwrap();
+        std::fs::write(workspace_assets.join("recipes.json"), b"{}").unwrap();
+        let exe = dir.path().join("target").join("release").join("app.exe");
+
+        assert_eq!(
+            resolve_assets_dir(Some("custom".into()), Some(&exe), None),
+            PathBuf::from("custom")
+        );
+        assert_eq!(resolve_assets_dir(None, Some(&exe), None), workspace_assets);
     }
 }

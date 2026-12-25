@@ -47,12 +47,12 @@ These older captures document the selected-stock, receipt and meal workflows at 
 
 | Area | What you can do |
 | --- | --- |
-| **Receipts** | Scan a PNG/JPEG receipt photo with the bundled offline OCR engine, or paste receipt text. The draft shows each line with the text the scanner read, and editable name, quantity, unit, category, price and discount. Plain-language hints say which field or total does not reconcile. **Nothing is saved until every line is ticked as checked** and the subtotal, tax and total reconcile. Duplicate receipts are recognised and never charged twice. Corrections and refunds are audited. |
+| **Receipts** | Scan a PNG/JPEG receipt photo with the bundled offline OCR engine, or paste receipt text. Scanned photos appear **side-by-side** in a resizable split viewer with zoom and optional OCR bounding-box highlights while you verify each line's editable name, quantity, unit, category, price and discount. Plain-language hints say which field or total does not reconcile. **Nothing is saved until every line is ticked as checked** and the subtotal, tax and total reconcile. Duplicate receipts are recognised and never charged twice. Corrections and refunds are audited. |
 | **Expiry** | Receipts do not print expiry dates, so a scanned line never gets one. You can type the package date, or ask for a rough **estimate**, which is saved as an estimate and labelled "(estimate)" everywhere until you replace it. |
-| **Kitchen** | A 3D virtual kitchen (fridge, freezer, pantry) and a matching stock list. Select an item to consume, discard, move it between zones, or set, estimate or clear its expiry. Stock is sorted soonest-expiry first, and a **Use first** list links to anything dated within three days. |
-| **Meals** | Ten bundled original recipes. *Cook now* uses stock you have; *Use soon* prefers recipes that use dated stock; *Plan next* ranks recipes by how few ingredients are missing. Cooking previews the exact lots before stock changes. Missing ingredients for one or several selected meals can be added to a combined local shopping list. |
-| **Spending** | Cash paid, food vs household allocations, refunds, consumed and discarded food cost, with weekly and monthly budgets. |
-| **Data** | Export a JSON backup, preview an import, replace or reconcile, and undo the last replacement. If the local database is ever unreadable it is renamed aside (never deleted) and a fresh one is started, with a message saying where the old file is. |
+| **Kitchen** | A 3D virtual kitchen (fridge, freezer, pantry) with pointer-drag camera orbit, scroll-wheel zoom, and resizable inventory and lot-inspector rails. Filter stock by zone or live search, select an item to consume, discard, move it between zones, or set, estimate or clear its expiry. Stock is sorted soonest-expiry first, and a **Use first** priority queue links to anything dated within three days. |
+| **Meals** | Ten bundled original recipes with visual stock-coverage gauges and live search. *Cook now* uses stock you have; *Use soon* prefers recipes that use dated stock; *Plan next* ranks recipes by how few ingredients are missing. Cooking previews the exact lots before stock changes. Missing ingredients for one or several selected meals can be added to the persistent local shopping list. |
+| **Spending** | Net cash paid, proportional food vs. household vs. tax allocation bar, refunds, consumed and discarded food cost, with weekly and monthly budget gauges. |
+| **Studio & Data** | Cohesive **PWDS Strike Dark-Studio** default appearance (`#111318` / `#181b22` + `#f97316` Strike orange) with 1-click Light and System themes, keyboard shortcuts (`1`–`5` tabs, `A/F/Z/P` zones, `J/K` cycle stock, `R` reset camera, `T` theme, `?` shortcuts), portable JSON backup/preview/reconcile/replace with undo, and non-destructive corrupt-database recovery. |
 
 ## How receipt scanning works
 
@@ -101,7 +101,7 @@ cargo test --workspace
 # macOS / Linux: ./target/release/hungerstrike-rust-desktop
 ```
 
-The app loads its 3D models from an `assets` folder next to the executable; when running from `target/release`, set `HUNGERSTRIKE_ASSETS_DIR` to the repository's `assets` folder (the CI binary artifacts already include `assets/`).
+The app automatically locates its 3D models and recipes from an `assets` folder beside the executable or from the repository checkout when launched via Cargo; you can also override the path explicitly with `HUNGERSTRIKE_ASSETS_DIR`.
 
 The OCR crates are optimised even in debug builds (see `[profile.dev.package.*]` in `Cargo.toml`) so the tests run in seconds. Set `HUNGERSTRIKE_DATA_DIR` to use a separate profile. Otherwise local data lives at:
 

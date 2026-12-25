@@ -1,4 +1,4 @@
-//! Bundled, offline receipt OCR.
+//! Bundled, offline receipt OCR with transient split-view preview output.
 //!
 //! Text detection and recognition run in-process with the pure-Rust
 //! [`ocrs`](https://github.com/robertknight/ocrs) engine (MIT OR Apache-2.0)
@@ -8,7 +8,9 @@
 //! no installer, network call, account or paid API.
 //!
 //! OCR output is only ever a draft: the receipt review screen requires a person
-//! to check every line before anything is written to local storage.
+//! to check every line before anything is written to local storage. Decoded
+//! preview pixels and bounding boxes exist solely in memory during an active
+//! review session and are cleared when confirming or discarding.
 
 use std::{
     sync::atomic::{AtomicBool, Ordering},
@@ -24,6 +26,8 @@ const MAX_PIXELS: u64 = 40_000_000;
 /// Long edge the image is scaled down to before detection. Receipt photos
 /// from phones are often 4000 px tall; very large inputs only cost time.
 const MAX_LONG_EDGE: u32 = 2400;
+/// Long edge cap for the in-memory UI preview texture shown beside draft lines.
+const MAX_PREVIEW_EDGE: u32 = 960;
 pub const OCR_TIMEOUT: Duration = Duration::from_secs(60);
 /// Number of text lines recognised between cancellation checks.
 const RECOGNITION_CHUNK: usize = 6;
@@ -33,6 +37,31 @@ static RECOGNITION_MODEL: &[u8] = include_bytes!("../../assets/ocr/text-recognit
 
 /// Short description of the engine for the About dialog and receipt screen.
 pub const ENGINE_LABEL: &str = "ocrs (bundled, offline)";
+
+/// One recognised OCR text span and its normalized `[left, top, right, bottom]`
+/// bounding rectangle (`0.0..=1.0`) in the decoded receipt photo.
+#[derive(Clone, Debug)]
+pub struct DetectedOcrBox {
+    pub text: String,
+    pub norm_rect: [f32; 4],
+}
+
+/// Bounded in-memory RGBA8 receipt preview displayed side-by-side during
+/// line-by-line human review. Never persisted to SQLite or JSON backups.
+#[derive(Clone, Debug)]
+pub struct OcrPreviewImage {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+    pub boxes: Vec<DetectedOcrBox>,
+}
+
+/// Combined OCR text rows and transient photo preview for the Receipt Studio.
+#[derive(Clone, Debug)]
+pub struct OcrScanOutput {
+    pub text: String,
+    pub preview: OcrPreviewImage,
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum OcrError {
@@ -138,6 +167,28 @@ fn decode(bytes: &[u8]) -> Result<image::RgbImage, OcrError> {
     Ok(decoded.into_rgb8())
 }
 
+fn build_preview(image: &image::RgbImage, boxes: Vec<DetectedOcrBox>) -> OcrPreviewImage {
+    let dynamic = image::DynamicImage::ImageRgb8(image.clone());
+    let long_edge = dynamic.width().max(dynamic.height());
+    let scaled = if long_edge > MAX_PREVIEW_EDGE {
+        dynamic.resize(
+            MAX_PREVIEW_EDGE,
+            MAX_PREVIEW_EDGE,
+            image::imageops::FilterType::Triangle,
+        )
+    } else {
+        dynamic
+    };
+    let rgba = scaled.into_rgba8();
+    let (width, height) = rgba.dimensions();
+    OcrPreviewImage {
+        width,
+        height,
+        rgba: rgba.into_raw(),
+        boxes,
+    }
+}
+
 fn load_engine() -> Result<OcrEngine, OcrError> {
     let detection_model =
         Model::load_static_slice(DETECTION_MODEL).map_err(|_| OcrError::Unavailable)?;
@@ -226,16 +277,17 @@ fn check(cancelled: &AtomicBool, started: Instant, timeout: Duration) -> Result<
     Ok(())
 }
 
-fn extract_with_timeout(
+fn extract_scan_with_timeout(
     bytes: &[u8],
     cancelled: &AtomicBool,
     timeout: Duration,
-) -> Result<String, OcrError> {
+) -> Result<OcrScanOutput, OcrError> {
     let started = Instant::now();
     let image = decode(bytes)?;
     check(cancelled, started, timeout)?;
     let engine = load_engine()?;
     check(cancelled, started, timeout)?;
+    let (img_w, img_h) = (image.width().max(1) as f32, image.height().max(1) as f32);
     let source = ImageSource::from_bytes(image.as_raw(), image.dimensions())
         .map_err(|_| OcrError::Failed)?;
     let input = engine.prepare_input(source).map_err(|_| OcrError::Failed)?;
@@ -248,6 +300,7 @@ fn extract_with_timeout(
     }
     let skew = estimate_skew(&lines);
     let mut placed = Vec::new();
+    let mut boxes = Vec::new();
     for chunk in lines.chunks(RECOGNITION_CHUNK) {
         check(cancelled, started, timeout)?;
         let recognised = engine
@@ -255,12 +308,21 @@ fn extract_with_timeout(
             .map_err(|_| OcrError::Failed)?;
         for line in recognised.into_iter().flatten() {
             let text = line.to_string();
-            if text.trim().is_empty() {
+            let trimmed = text.trim();
+            if trimmed.is_empty() {
                 continue;
             }
             let rect = line.bounding_rect();
+            let left = (rect.left() as f32 / img_w).clamp(0.0, 1.0);
+            let top = (rect.top() as f32 / img_h).clamp(0.0, 1.0);
+            let right = (rect.right() as f32 / img_w).clamp(left, 1.0);
+            let bottom = (rect.bottom() as f32 / img_h).clamp(top, 1.0);
+            boxes.push(DetectedOcrBox {
+                text: trimmed.to_string(),
+                norm_rect: [left, top, right, bottom],
+            });
             placed.push(PlacedLine {
-                text: text.trim().to_string(),
+                text: trimmed.to_string(),
                 left: rect.left() as f32,
                 center_y: (rect.top() + rect.bottom()) as f32 / 2.0,
                 height: (rect.bottom() - rect.top()).max(1) as f32,
@@ -272,17 +334,31 @@ fn extract_with_timeout(
     if rows.is_empty() {
         return Err(OcrError::NoText);
     }
-    Ok(rows.join("\n"))
+    let preview = build_preview(&image, boxes);
+    Ok(OcrScanOutput {
+        text: rows.join("\n"),
+        preview,
+    })
+}
+
+/// Read receipt text plus a bounded in-memory preview image and OCR bounding
+/// boxes from a local PNG/JPEG.
+pub fn extract_scan_with_cancel(
+    bytes: &[u8],
+    cancelled: &AtomicBool,
+) -> Result<OcrScanOutput, OcrError> {
+    extract_scan_with_timeout(bytes, cancelled, OCR_TIMEOUT)
 }
 
 /// Read receipt text from a local PNG/JPEG. Cancellation and the timeout are
 /// checked between decoding, detection and each small batch of recognised
 /// lines, so a cancelled job stops promptly and never produces a draft.
+#[allow(dead_code)]
 pub fn extract_local_image_with_cancel(
     bytes: &[u8],
     cancelled: &AtomicBool,
 ) -> Result<String, OcrError> {
-    extract_with_timeout(bytes, cancelled, OCR_TIMEOUT)
+    extract_scan_with_cancel(bytes, cancelled).map(|output| output.text)
 }
 
 #[cfg(test)]
@@ -338,7 +414,8 @@ mod tests {
     #[test]
     fn zero_timeout_stops_the_job() {
         assert_eq!(
-            extract_with_timeout(CLEAN, &AtomicBool::new(false), Duration::ZERO),
+            extract_scan_with_timeout(CLEAN, &AtomicBool::new(false), Duration::ZERO)
+                .map(|o| o.text),
             Err(OcrError::TimedOut)
         );
     }
@@ -370,40 +447,37 @@ mod tests {
     }
 
     /// End-to-end: the bundled engine reads the clearly labelled synthetic
-    /// receipt, the parser builds a draft, and the totals reconcile. The
-    /// result is still only a draft; the app requires per-line review.
+    /// receipt, builds a bounded RGBA8 preview with normalized boxes, and the
+    /// parser builds a draft whose totals reconcile.
     #[test]
     fn bundled_engine_reads_labelled_synthetic_receipt() {
-        let text = extract_local_image(CLEAN).expect("OCR text");
-        eprintln!("OCR clean:\n{text}");
+        let scan = extract_scan_with_cancel(CLEAN, &AtomicBool::new(false)).expect("OCR scan");
+        assert!(scan.preview.width > 0 && scan.preview.width <= MAX_PREVIEW_EDGE);
+        assert!(scan.preview.height > 0 && scan.preview.height <= MAX_PREVIEW_EDGE);
+        assert_eq!(
+            scan.preview.rgba.len(),
+            (scan.preview.width * scan.preview.height * 4) as usize
+        );
+        assert!(!scan.preview.boxes.is_empty());
+        assert!(scan.preview.boxes.iter().all(|b| {
+            b.norm_rect[0] >= 0.0
+                && b.norm_rect[1] >= 0.0
+                && b.norm_rect[2] <= 1.0
+                && b.norm_rect[3] <= 1.0
+        }));
+        let text = scan.text;
         let upper = text.to_ascii_uppercase();
         assert!(upper.contains("SYNTHETIC TEST RECEIPT"), "{text}");
         assert!(upper.contains("TOTAL"), "{text}");
         let draft = parse_text(&text);
-        eprintln!(
-            "PARSE clean: date={:?} items={:?} subtotal={:?} total={:?} flags={:?}",
-            draft.purchase_date,
-            draft
-                .items
-                .iter()
-                .map(|item| (&item.name, &item.quantity, &item.net_cents))
-                .collect::<Vec<_>>(),
-            draft.printed_subtotal_cents,
-            draft.printed_total_cents,
-            draft.uncertainty
-        );
         assert_eq!(draft.printed_total_cents, Some(1542), "{text}");
         assert!(draft.items.len() >= 4, "{:?}", draft.items);
         assert!(draft.items.iter().all(|item| item.expiry_date.is_none()));
     }
 
-    /// The photo-style fixture is tilted, noisy and JPEG-compressed. The test
-    /// records what was read; it asserts only that OCR produced text and that
-    /// nothing in the draft claims an expiry date the receipt never printed.
     #[test]
     fn bundled_engine_handles_tilted_noisy_synthetic_photo() {
         let text = extract_local_image(PHOTO).expect("OCR text");
-        eprintln!("OCR photo:\n{text}");
         let draft = parse_text(&text);
         eprintln!(
             "PARSE photo: items={:?} total={:?} reconciles={}",
