@@ -55,7 +55,7 @@ pub(super) fn draw_workspace(ctx: &egui::Context, state: &mut AppState) {
         .frame(
             egui::Frame::default()
                 .fill(theme::panel())
-                .stroke(egui::Stroke::new(1.0, theme::border()))
+                .stroke(egui::Stroke::new(1.0_f32, theme::border()))
                 .inner_margin(egui::Margin::same(14)),
         )
         .show(ctx, |ui| {
@@ -77,7 +77,7 @@ pub(super) fn draw_workspace(ctx: &egui::Context, state: &mut AppState) {
         .frame(
             egui::Frame::default()
                 .fill(theme::panel())
-                .stroke(egui::Stroke::new(1.0, theme::border()))
+                .stroke(egui::Stroke::new(1.0_f32, theme::border()))
                 .inner_margin(egui::Margin::same(14)),
         )
         .show(ctx, |ui| {
@@ -92,7 +92,7 @@ pub(super) fn draw_workspace(ctx: &egui::Context, state: &mut AppState) {
         .frame(
             egui::Frame::default()
                 .fill(theme::panel())
-                .stroke(egui::Stroke::new(1.0, theme::border()))
+                .stroke(egui::Stroke::new(1.0_f32, theme::border()))
                 .inner_margin(egui::Margin::symmetric(14, 6)),
         )
         .show(ctx, |ui| {
@@ -139,7 +139,7 @@ pub(super) fn draw_workspace(ctx: &egui::Context, state: &mut AppState) {
         .show(ctx, |ui| {
             egui::Frame::default()
                 .fill(theme::hud_backdrop())
-                .stroke(egui::Stroke::new(1.0, theme::border()))
+                .stroke(egui::Stroke::new(1.0_f32, theme::border()))
                 .corner_radius(9)
                 .inner_margin(egui::Margin::symmetric(14, 10))
                 .show(ui, |ui| {
@@ -241,7 +241,7 @@ fn draw_inventory_rail(ui: &mut egui::Ui, state: &mut AppState) {
         {
             egui::Frame::default()
                 .fill(theme::surface())
-                .stroke(egui::Stroke::new(1.0, theme::border()))
+                .stroke(egui::Stroke::new(1.0_f32, theme::border()))
                 .corner_radius(8)
                 .inner_margin(egui::Margin::symmetric(8, 7))
                 .show(&mut cols[idx], |ui| {
@@ -296,7 +296,7 @@ fn draw_inventory_rail(ui: &mut egui::Ui, state: &mut AppState) {
                     theme::surface()
                 })
                 .stroke(egui::Stroke::new(
-                    1.0,
+                    1.0_f32,
                     if selected {
                         theme::accent()
                     } else {
@@ -479,7 +479,7 @@ fn draw_stock_card(ui: &mut egui::Ui, lot: &LotView, state: &mut AppState) {
     let row = egui::Frame::default()
         .fill(fill_color)
         .stroke(egui::Stroke::new(
-            if selected { 1.5 } else { 1.0 },
+            if selected { 1.5_f32 } else { 1.0_f32 },
             stroke_color,
         ))
         .corner_radius(8)

@@ -133,7 +133,7 @@ pub(super) fn draw_workspace(ctx: &egui::Context, state: &mut AppState) {
         .frame(
             egui::Frame::default()
                 .fill(theme::panel())
-                .stroke(egui::Stroke::new(1.0, theme::border()))
+                .stroke(egui::Stroke::new(1.0_f32, theme::border()))
                 .inner_margin(egui::Margin::same(14)),
         )
         .show(ctx, |ui| {
@@ -153,7 +153,7 @@ pub(super) fn draw_workspace(ctx: &egui::Context, state: &mut AppState) {
             .frame(
                 egui::Frame::default()
                     .fill(theme::panel())
-                    .stroke(egui::Stroke::new(1.0, theme::border()))
+                    .stroke(egui::Stroke::new(1.0_f32, theme::border()))
                     .inner_margin(egui::Margin::same(14)),
             )
             .show(ctx, |ui| {
@@ -230,7 +230,7 @@ fn draw_photo_split_panel(ui: &mut egui::Ui, state: &mut AppState) {
 
     egui::Frame::default()
         .fill(theme::field())
-        .stroke(egui::Stroke::new(1.0, theme::border()))
+        .stroke(egui::Stroke::new(1.0_f32, theme::border()))
         .corner_radius(8)
         .inner_margin(egui::Margin::same(8))
         .show(ui, |ui| {
@@ -247,7 +247,7 @@ fn draw_photo_split_panel(ui: &mut egui::Ui, state: &mut AppState) {
                         let resp = ui.add(egui::Image::new((tex.id(), egui::vec2(draw_w, draw_h))));
                         if state.show_ocr_boxes {
                             let img_rect = resp.rect;
-                            let stroke = egui::Stroke::new(1.25, theme::accent());
+                            let stroke = egui::Stroke::new(1.25_f32, theme::accent());
                             for (idx, ocr_box) in preview.boxes.iter().enumerate() {
                                 let [l, t, r, b] = ocr_box.norm_rect;
                                 let box_rect = egui::Rect::from_min_max(
@@ -602,7 +602,7 @@ fn draw_receipt_editor(ui: &mut egui::Ui, state: &mut AppState) {
             ui.add_space(6.0);
             egui::Frame::default()
                 .fill(theme::warn_fill())
-                .stroke(egui::Stroke::new(1.0, theme::warn()))
+                .stroke(egui::Stroke::new(1.0_f32, theme::warn()))
                 .corner_radius(7)
                 .inner_margin(egui::Margin::symmetric(10, 8))
                 .show(ui, |ui| {
@@ -881,7 +881,7 @@ fn draw_draft_line(
 
     egui::Frame::default()
         .fill(fill)
-        .stroke(egui::Stroke::new(1.0, border))
+        .stroke(egui::Stroke::new(1.0_f32, border))
         .corner_radius(9)
         .inner_margin(egui::Margin::symmetric(14, 10))
         .show(ui, |ui| {

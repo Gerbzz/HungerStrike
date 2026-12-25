@@ -47,7 +47,7 @@ pub(super) fn draw_workspace(ctx: &egui::Context, state: &mut AppState) {
         .frame(
             egui::Frame::default()
                 .fill(theme::panel())
-                .stroke(egui::Stroke::new(1.0, theme::border()))
+                .stroke(egui::Stroke::new(1.0_f32, theme::border()))
                 .inner_margin(egui::Margin::same(14)),
         )
         .show(ctx, |ui| {
@@ -145,7 +145,7 @@ fn draw_meals_list(ui: &mut egui::Ui, state: &mut AppState) {
                     theme::surface_2()
                 })
                 .stroke(egui::Stroke::new(
-                    1.0,
+                    1.0_f32,
                     if selected {
                         theme::accent()
                     } else {
@@ -292,9 +292,9 @@ fn draw_meal_card(ui: &mut egui::Ui, meal: &MealSuggestion, selected: bool, stat
         .unwrap_or_else(|| "unknown".into());
 
     let stroke = if selected {
-        egui::Stroke::new(1.5, theme::accent())
+        egui::Stroke::new(1.5_f32, theme::accent())
     } else {
-        egui::Stroke::new(1.0, theme::border())
+        egui::Stroke::new(1.0_f32, theme::border())
     };
     let fill = if selected {
         theme::accent_soft()

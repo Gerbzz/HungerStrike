@@ -15,7 +15,7 @@ use crate::{AppAction, AppState, Tab};
 pub(super) fn studio_card<R>(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui) -> R) -> R {
     egui::Frame::default()
         .fill(theme::surface())
-        .stroke(egui::Stroke::new(1.0, theme::border()))
+        .stroke(egui::Stroke::new(1.0_f32, theme::border()))
         .corner_radius(10)
         .inner_margin(egui::Margin::same(16))
         .show(ui, |ui| {
@@ -29,7 +29,7 @@ pub(super) fn studio_card<R>(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::
 pub(super) fn subtle_card<R>(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui) -> R) -> R {
     egui::Frame::default()
         .fill(theme::panel())
-        .stroke(egui::Stroke::new(1.0, theme::border_subtle()))
+        .stroke(egui::Stroke::new(1.0_f32, theme::border_subtle()))
         .corner_radius(8)
         .inner_margin(egui::Margin::symmetric(12, 10))
         .show(ui, |ui| {
@@ -79,7 +79,7 @@ pub(super) fn primary_cta(
         egui::Button::new(RichText::new(label).size(14.0).strong().color(fg))
             .fill(fill)
             .stroke(egui::Stroke::new(
-                1.0,
+                1.0_f32,
                 if enabled {
                     theme::accent()
                 } else {
@@ -105,7 +105,7 @@ pub(super) fn secondary_button(
             theme::muted()
         }))
         .fill(theme::surface_2())
-        .stroke(egui::Stroke::new(1.0, theme::border()))
+        .stroke(egui::Stroke::new(1.0_f32, theme::border()))
         .corner_radius(7)
         .min_size(egui::vec2(0.0, 30.0)),
     )
@@ -121,7 +121,7 @@ pub(super) fn stat_card(
 ) {
     egui::Frame::default()
         .fill(theme::surface())
-        .stroke(egui::Stroke::new(1.0, theme::border()))
+        .stroke(egui::Stroke::new(1.0_f32, theme::border()))
         .corner_radius(9)
         .inner_margin(egui::Margin::symmetric(12, 10))
         .show(ui, |ui| {
@@ -265,7 +265,7 @@ pub(super) fn status_banner(ui: &mut egui::Ui, message: &str) {
     if message.starts_with("SYNTHETIC TEST DATA") {
         egui::Frame::default()
             .fill(theme::warn_fill())
-            .stroke(egui::Stroke::new(1.0, theme::warn()))
+            .stroke(egui::Stroke::new(1.0_f32, theme::warn()))
             .corner_radius(6)
             .inner_margin(egui::Margin::symmetric(10, 6))
             .show(ui, |ui| {
@@ -303,7 +303,7 @@ pub(super) fn status_banner(ui: &mut egui::Ui, message: &str) {
     };
     egui::Frame::default()
         .fill(bg)
-        .stroke(egui::Stroke::new(1.0, border))
+        .stroke(egui::Stroke::new(1.0_f32, border))
         .corner_radius(7)
         .inner_margin(egui::Margin::symmetric(12, 7))
         .show(ui, |ui| {
@@ -339,7 +339,7 @@ pub(super) fn theme_segmented_picker(ui: &mut egui::Ui, state: &mut AppState, co
                 theme::surface_2()
             })
             .stroke(egui::Stroke::new(
-                1.0,
+                1.0_f32,
                 if selected {
                     theme::accent()
                 } else {
@@ -647,7 +647,7 @@ fn theme_visuals(dark: bool) -> egui::Visuals {
     };
     visuals.panel_fill = theme::bg();
     visuals.window_fill = theme::surface();
-    visuals.window_stroke = egui::Stroke::new(1.0, theme::border());
+    visuals.window_stroke = egui::Stroke::new(1.0_f32, theme::border());
     visuals.extreme_bg_color = theme::field();
     visuals.faint_bg_color = theme::panel();
     visuals.override_text_color = Some(theme::text());
@@ -655,32 +655,32 @@ fn theme_visuals(dark: bool) -> egui::Visuals {
     visuals.warn_fg_color = theme::warn();
     visuals.error_fg_color = theme::danger();
     visuals.selection.bg_fill = theme::accent_fill();
-    visuals.selection.stroke = egui::Stroke::new(1.0, Color32::WHITE);
-    visuals.text_cursor.stroke = egui::Stroke::new(2.0, theme::accent());
+    visuals.selection.stroke = egui::Stroke::new(1.0_f32, Color32::WHITE);
+    visuals.text_cursor.stroke = egui::Stroke::new(2.0_f32, theme::accent());
 
     visuals.widgets.noninteractive.bg_fill = theme::surface();
     visuals.widgets.noninteractive.weak_bg_fill = theme::panel();
-    visuals.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, theme::border());
-    visuals.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0, theme::text());
+    visuals.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0_f32, theme::border());
+    visuals.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0_f32, theme::text());
 
     visuals.widgets.inactive.bg_fill = theme::surface_2();
     visuals.widgets.inactive.weak_bg_fill = theme::surface_2();
-    visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, theme::border());
-    visuals.widgets.inactive.fg_stroke = egui::Stroke::new(1.0, theme::text());
+    visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0_f32, theme::border());
+    visuals.widgets.inactive.fg_stroke = egui::Stroke::new(1.0_f32, theme::text());
 
     visuals.widgets.hovered.bg_fill = theme::hover();
     visuals.widgets.hovered.weak_bg_fill = theme::hover();
-    visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, theme::accent());
-    visuals.widgets.hovered.fg_stroke = egui::Stroke::new(1.0, theme::text());
+    visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0_f32, theme::accent());
+    visuals.widgets.hovered.fg_stroke = egui::Stroke::new(1.0_f32, theme::text());
 
     visuals.widgets.active.bg_fill = theme::accent_fill();
     visuals.widgets.active.weak_bg_fill = theme::accent_fill();
-    visuals.widgets.active.bg_stroke = egui::Stroke::new(1.5, theme::accent());
-    visuals.widgets.active.fg_stroke = egui::Stroke::new(1.0, Color32::WHITE);
+    visuals.widgets.active.bg_stroke = egui::Stroke::new(1.5_f32, theme::accent());
+    visuals.widgets.active.fg_stroke = egui::Stroke::new(1.0_f32, Color32::WHITE);
 
     visuals.widgets.open.bg_fill = theme::surface_2();
     visuals.widgets.open.weak_bg_fill = theme::surface_2();
-    visuals.widgets.open.bg_stroke = egui::Stroke::new(1.0, theme::accent());
+    visuals.widgets.open.bg_stroke = egui::Stroke::new(1.0_f32, theme::accent());
     visuals
 }
 
@@ -699,7 +699,7 @@ fn draw_studio_header(ctx: &egui::Context, state: &mut AppState) {
         .frame(
             egui::Frame::default()
                 .fill(theme::panel())
-                .stroke(egui::Stroke::new(1.0, theme::border()))
+                .stroke(egui::Stroke::new(1.0_f32, theme::border()))
                 .inner_margin(egui::Margin::symmetric(14, 7)),
         )
         .show(ctx, |ui| {
@@ -789,7 +789,7 @@ fn draw_studio_header(ctx: &egui::Context, state: &mut AppState) {
                             Color32::TRANSPARENT
                         })
                         .stroke(if selected {
-                            egui::Stroke::new(1.0, theme::accent())
+                            egui::Stroke::new(1.0_f32, theme::accent())
                         } else {
                             egui::Stroke::NONE
                         })
