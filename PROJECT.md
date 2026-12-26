@@ -70,7 +70,7 @@ python scripts/verify_geometric_identity.py `
   --png assets/branding/HungerStrike-geometric.png `
   --ico assets/branding/HungerStrike-geometric.ico `
   --original assets/branding/HungerStrike.png `
-  --original-sha256 1652a8d642484ef78c6e4656c44d44ea132e595fcee3a3f92c1dd5b3d41d23c1
+  --original-sha256 399169b8a5bf5a5d780da260c6ecb73e31563f13516d261ccdc11069c985077c
 python scripts/test_icon_resource_verifier.py
 
 # Lint, run all core + desktop tests, and build release binary (on unrestricted MSVC hosts / CI)
