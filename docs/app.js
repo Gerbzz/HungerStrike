@@ -104,7 +104,7 @@ window.STRIKE_SITE_DATA = {
       category: 'Studio Workspaces',
       color: '#38BDF8',
       useRealLogo: true,
-      preview: 'assets/hungerstrike-kitchen-dark.png',
+      preview: 'assets/hungerstrike-spending-dark.png',
       plateCaption: 'Exact-decimal grocery budgets and cash allocation',
       meta: 'desktop/src/ui/spending.rs · core/src/budget.rs',
       summary: 'Net cash paid, food vs. household vs. tax allocation bar, and weekly or monthly budgets.',

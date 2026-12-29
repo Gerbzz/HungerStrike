@@ -1,11 +1,12 @@
-use bevy_egui::egui::{self, RichText};
-use hungerstrike_core::{budget_view, set_budget, Period};
+use bevy_egui::egui::{self, RichText, Stroke};
+use hungerstrike_core::Period;
 
 use super::{
-    kv_row, money, parse_budget_dollars, pill_badge, primary_cta, section_eyebrow, stat_card,
-    status_banner, studio_card, subtle_card,
+    hairline_divider, icons, kv_row, money, mono_num, page_heading, parse_budget_dollars,
+    pill_badge, primary_cta, secondary_button, section_heading, semibold_text, status_banner,
+    studio_card, studio_progress_bar,
 };
-use crate::{theme, AppState};
+use crate::{theme, AppAction, AppState};
 
 pub(super) fn draw_workspace(ctx: &egui::Context, state: &mut AppState) {
     egui::CentralPanel::default()
@@ -38,9 +39,9 @@ fn draw_allocation_bar(ui: &mut egui::Ui, food: i64, household: i64, tax: i64) {
         return;
     }
 
-    let desired = egui::vec2(ui.available_width(), 12.0);
+    let desired = egui::vec2(ui.available_width(), 10.0);
     let (rect, _) = ui.allocate_exact_size(desired, egui::Sense::hover());
-    ui.painter().rect_filled(rect, 6, theme::field());
+    ui.painter().rect_filled(rect, 5.0, theme::field());
 
     let mut cursor = rect.left();
     for (part, color) in [
@@ -54,103 +55,132 @@ fn draw_allocation_bar(ui: &mut egui::Ui, food: i64, household: i64, tax: i64) {
                 egui::pos2(cursor, rect.top()),
                 egui::pos2((cursor + w).min(rect.right()), rect.bottom()),
             );
-            ui.painter().rect_filled(seg, 3, color);
+            ui.painter().rect_filled(seg, 3.0, color);
             cursor += w;
         }
     }
 
-    ui.add_space(4.0);
+    ui.add_space(6.0);
     ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = 12.0;
+        ui.spacing_mut().item_spacing.x = 14.0;
         for (label, pct, color) in [
             ("Food", (f / total) * 100.0, theme::accent()),
             ("Household", (h / total) * 100.0, theme::info()),
             ("Tax", (t / total) * 100.0, theme::muted()),
         ] {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("■").size(11.0).color(color));
+                icons::legend_swatch(ui, 9.0, color);
                 ui.label(
-                    RichText::new(format!("{label} {pct:.0}%"))
-                        .size(12.0)
+                    RichText::new(format!("{label} "))
+                        .size(theme::TYPE_META)
                         .color(theme::muted()),
                 );
+                ui.label(mono_num(
+                    format!("{pct:.0}%"),
+                    theme::TYPE_META,
+                    theme::text(),
+                ));
             });
         }
     });
 }
 
 fn draw_spending_dashboard(ui: &mut egui::Ui, state: &mut AppState) {
-    section_eyebrow(ui, "SPENDING STUDIO  /  LEDGER & BUDGETS");
-    ui.heading("Spending overview");
+    page_heading(ui, "Spending & budgets");
     ui.label(
         RichText::new(
             "Exact cash flow from confirmed receipts, food vs. household allocation, and post-purchase stock cost events.",
         )
-        .size(13.0)
+        .size(theme::TYPE_BODY)
         .color(theme::muted()),
     );
-    ui.add_space(8.0);
+    ui.add_space(10.0);
 
     if state.snapshot.receipt_count == 0 {
-        subtle_card(ui, |ui| {
-            ui.label(RichText::new("No confirmed purchases yet").strong());
+        studio_card(ui, |ui| {
+            section_heading(ui, "No confirmed purchases yet");
+            ui.add_space(2.0);
             ui.label(
                 RichText::new(
                     "Verify and confirm a receipt in Receipts to start tracking local food spending and budget progress.",
                 )
-                .size(12.5)
+                .size(theme::TYPE_META)
                 .color(theme::muted()),
             );
         });
-        ui.add_space(8.0);
+        ui.add_space(12.0);
     }
 
-    // 4-card top KPI strip
-    ui.columns(4, |cols| {
-        stat_card(
-            &mut cols[0],
-            "Net Cash Flow",
-            money(state.snapshot.cash_flow_cents),
-            &format!("{} confirmed receipt(s)", state.snapshot.receipt_count),
-            theme::accent(),
-            130.0,
-        );
-        stat_card(
-            &mut cols[1],
-            "Food Allocation",
-            money(state.snapshot.food_spending_cents),
-            "Food lines & food refunds",
-            theme::success(),
-            130.0,
-        );
-        stat_card(
-            &mut cols[2],
-            "Active Kitchen Stock",
-            money(state.snapshot.remaining_food_cost_cents),
-            "Remaining food value on hand",
-            theme::info(),
-            130.0,
-        );
-        stat_card(
-            &mut cols[3],
-            "Discarded Waste",
-            money(state.snapshot.discarded_cost_cents),
-            &format!("Consumed: {}", money(state.snapshot.consumed_cost_cents)),
-            if state.snapshot.discarded_cost_cents > 0 {
-                theme::warn()
-            } else {
-                theme::muted()
-            },
-            130.0,
-        );
+    // Integrated Culinary Ledger Strip (replaces generic 4-card hero-metric grid).
+    studio_card(ui, |ui| {
+        let receipt_sub = format!("{} confirmed receipt(s)", state.snapshot.receipt_count);
+        let consumed_sub = format!("Consumed {}", money(state.snapshot.consumed_cost_cents));
+        let waste_color = if state.snapshot.discarded_cost_cents > 0 {
+            theme::warn()
+        } else {
+            theme::muted()
+        };
+        let columns_data = [
+            (
+                "Net cash flow",
+                money(state.snapshot.cash_flow_cents),
+                receipt_sub.as_str(),
+                theme::accent_bright(),
+            ),
+            (
+                "Food allocation",
+                money(state.snapshot.food_spending_cents),
+                "Food lines & food refunds",
+                theme::success(),
+            ),
+            (
+                "Active kitchen stock",
+                money(state.snapshot.remaining_food_cost_cents),
+                "Remaining food value on hand",
+                theme::info(),
+            ),
+            (
+                "Discarded waste",
+                money(state.snapshot.discarded_cost_cents),
+                consumed_sub.as_str(),
+                waste_color,
+            ),
+        ];
+
+        ui.columns(4, |cols| {
+            for (idx, (label, value, sub, accent)) in columns_data.into_iter().enumerate() {
+                let col_ui = &mut cols[idx];
+                if idx > 0 {
+                    let rect = col_ui.max_rect();
+                    col_ui.painter().line_segment(
+                        [
+                            egui::pos2(rect.left() - 6.0, rect.top() + 2.0),
+                            egui::pos2(rect.left() - 6.0, rect.top() + 62.0),
+                        ],
+                        Stroke::new(1.0_f32, theme::border()),
+                    );
+                }
+                col_ui.spacing_mut().item_spacing.y = 3.0;
+                col_ui.label(
+                    RichText::new(label)
+                        .size(theme::TYPE_META)
+                        .color(theme::muted()),
+                );
+                col_ui.label(mono_num(value, theme::TYPE_KPI, accent));
+                col_ui.label(
+                    RichText::new(sub)
+                        .size(theme::TYPE_MICRO)
+                        .color(theme::muted()),
+                );
+            }
+        });
     });
 
     ui.add_space(12.0);
     ui.columns(2, |columns| {
         studio_card(&mut columns[0], |ui| {
-            section_eyebrow(ui, "PURCHASE ALLOCATION");
-            ui.label(RichText::new("Where receipt cash went").size(17.5).strong());
-            ui.add_space(4.0);
+            section_heading(ui, "Where receipt cash went");
+            ui.add_space(6.0);
             draw_allocation_bar(
                 ui,
                 state.snapshot.food_spending_cents,
@@ -163,7 +193,7 @@ fn draw_spending_dashboard(ui: &mut egui::Ui, state: &mut AppState) {
                 "Cash paid / refunded",
                 money(state.snapshot.cash_flow_cents),
             );
-            ui.separator();
+            hairline_divider(ui);
             kv_row(
                 ui,
                 "Food lines and refunds",
@@ -178,19 +208,14 @@ fn draw_spending_dashboard(ui: &mut egui::Ui, state: &mut AppState) {
             ui.add_space(4.0);
             ui.label(
                 RichText::new("Breakdown of cash flow above; never double-counted.")
-                    .size(11.5)
+                    .size(theme::TYPE_MICRO)
                     .color(theme::muted()),
             );
         });
 
         studio_card(&mut columns[1], |ui| {
-            section_eyebrow(ui, "STOCK COST EVENTS");
-            ui.label(
-                RichText::new("Post-purchase stock usage")
-                    .size(17.5)
-                    .strong(),
-            );
-            ui.add_space(4.0);
+            section_heading(ui, "Post-purchase stock usage");
+            ui.add_space(6.0);
             kv_row(
                 ui,
                 "Consumed food cost",
@@ -206,7 +231,7 @@ fn draw_spending_dashboard(ui: &mut egui::Ui, state: &mut AppState) {
                 "Remaining food inventory",
                 money(state.snapshot.remaining_food_cost_cents),
             );
-            ui.separator();
+            hairline_divider(ui);
             kv_row(
                 ui,
                 "Refund without stock reversal",
@@ -217,7 +242,7 @@ fn draw_spending_dashboard(ui: &mut egui::Ui, state: &mut AppState) {
                     RichText::new(
                         "Refund credited; physical stock retained until consumed or discarded.",
                     )
-                    .size(11.5)
+                    .size(theme::TYPE_MICRO)
                     .color(theme::muted()),
                 );
             }
@@ -228,15 +253,15 @@ fn draw_spending_dashboard(ui: &mut egui::Ui, state: &mut AppState) {
                     state.snapshot.unknown_discard_count,
                     state.snapshot.unpriced_lot_count
                 ))
-                .size(11.5)
+                .size(theme::TYPE_MICRO)
                 .color(theme::muted()),
             );
         });
     });
 
-    ui.add_space(16.0);
+    ui.add_space(18.0);
     ui.horizontal_wrapped(|ui| {
-        ui.heading("Weekly & monthly budgets");
+        section_heading(ui, "Weekly & monthly budgets");
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let days = [
                 "Monday",
@@ -247,94 +272,126 @@ fn draw_spending_dashboard(ui: &mut egui::Ui, state: &mut AppState) {
                 "Saturday",
                 "Sunday",
             ];
+            let mut chosen_day = state.week_start;
             egui::ComboBox::from_id_salt("week_start")
                 .selected_text(days[state.week_start as usize])
                 .show_ui(ui, |ui| {
                     for (index, day) in days.iter().enumerate() {
-                        ui.selectable_value(&mut state.week_start, index as u8, *day);
+                        ui.selectable_value(&mut chosen_day, index as u8, *day);
                     }
                 });
+            if chosen_day != state.week_start {
+                if let Err(err) = state.dispatch(AppAction::SetWeekStart(chosen_day)) {
+                    state.message = err;
+                }
+            }
             ui.label(
                 RichText::new("Week starts")
-                    .size(12.5)
+                    .size(theme::TYPE_META)
                     .color(theme::muted()),
             );
             ui.add_space(8.0);
-            ui.add(
-                egui::TextEdit::singleline(&mut state.reference_date)
-                    .desired_width(106.0)
-                    .hint_text("YYYY-MM-DD"),
-            );
+            let date_valid = state.sync_planning_date_input();
+            if !date_valid {
+                ui.label(
+                    RichText::new("YYYY-MM-DD")
+                        .size(theme::TYPE_MICRO)
+                        .color(theme::warn()),
+                );
+            }
+            if ui
+                .add(
+                    egui::TextEdit::singleline(&mut state.planning_date_input)
+                        .desired_width(106.0)
+                        .hint_text("YYYY-MM-DD"),
+                )
+                .changed()
+            {
+                state.sync_planning_date_input();
+            }
             ui.label(
                 RichText::new("Period date")
-                    .size(12.5)
+                    .size(theme::TYPE_META)
                     .color(theme::muted()),
             );
         });
     });
     ui.add_space(6.0);
 
+    let weekly_cached = state.cached_weekly_budget.clone();
+    let monthly_cached = state.cached_monthly_budget.clone();
+    let mut pending_budget_action: Option<(Period, Option<i64>)> = None;
+
     ui.columns(2, |columns| {
-        for (index, (period, label)) in [(Period::Week, "Weekly"), (Period::Month, "Monthly")]
-            .into_iter()
-            .enumerate()
+        for (index, (period, label, cached_view)) in [
+            (Period::Week, "Weekly", &weekly_cached),
+            (Period::Month, "Monthly", &monthly_cached),
+        ]
+        .into_iter()
+        .enumerate()
         {
             studio_card(&mut columns[index], |ui| {
-                section_eyebrow(ui, &format!("{} BUDGET PLAN", label.to_ascii_uppercase()));
-                ui.label(RichText::new(format!("{label} budget")).size(18.5).strong());
+                section_heading(ui, &format!("{label} budget"));
+                ui.add_space(4.0);
 
-                let (budget_input, budget_text) = if matches!(period, Period::Week) {
-                    (&mut state.weekly_budget, &mut state.weekly_budget_text)
+                let budget_text = if matches!(period, Period::Week) {
+                    &mut state.weekly_budget_text
                 } else {
-                    (&mut state.monthly_budget, &mut state.monthly_budget_text)
+                    &mut state.monthly_budget_text
                 };
+                let has_target = cached_view
+                    .as_ref()
+                    .ok()
+                    .and_then(|v| v.budget_cents)
+                    .is_some();
 
-                ui.horizontal(|ui| {
-                    ui.label("Target (USD)");
-                    ui.add_sized([116.0, 28.0], egui::TextEdit::singleline(budget_text));
-                    if primary_cta(ui, true, "Save budget").clicked() {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new("Target (USD)")
+                            .size(theme::TYPE_META)
+                            .color(theme::muted()),
+                    );
+                    ui.add(
+                        egui::TextEdit::singleline(budget_text)
+                            .desired_width(104.0)
+                            .hint_text("$0.00"),
+                    );
+                    if primary_cta(ui, true, "Save").clicked() {
                         match parse_budget_dollars(budget_text) {
                             Some(cents) => {
-                                let result = state
-                                    .store
-                                    .lock()
-                                    .map_err(|e| e.to_string())
-                                    .and_then(|mut store| set_budget(&mut store, period, Some(cents)));
-                                state.message = result
-                                    .map(|_| {
-                                        *budget_input = cents;
-                                        *budget_text = money(cents);
-                                        format!("{label} budget saved locally.")
-                                    })
-                                    .unwrap_or_else(|e| e);
+                                pending_budget_action = Some((period, Some(cents)));
                             }
                             None => {
                                 state.message =
                                     "Enter a dollar amount from $0.00 to $1,000,000.00 with no more than two decimal places."
-                                        .into()
+                                        .into();
                             }
                         }
                     }
+                    if secondary_button(ui, has_target, "Clear")
+                        .on_hover_text(if has_target {
+                            "Remove this budget target"
+                        } else {
+                            "No budget target is currently set"
+                        })
+                        .clicked()
+                    {
+                        pending_budget_action = Some((period, None));
+                    }
                 });
 
-                let result = state
-                    .store
-                    .lock()
-                    .map_err(|e| e.to_string())
-                    .and_then(|store| {
-                        budget_view(&store, &state.reference_date, period, state.week_start)
-                    });
-
-                match result {
+                ui.add_space(4.0);
+                match cached_view {
                     Ok(view) => {
-                        ui.label(
-                            RichText::new(format!(
-                                "{} → {}  ·  {} receipt(s)",
+                        ui.label(mono_num(
+                            format!(
+                                "{} to {} · {} receipt(s)",
                                 view.start_date, view.end_date, view.receipt_count
-                            ))
-                            .size(12.0)
-                            .color(theme::muted()),
-                        );
+                            ),
+                            theme::TYPE_MICRO,
+                            theme::muted(),
+                        ));
+                        ui.add_space(6.0);
                         if let Some(budget) = view.budget_cents.filter(|b| *b > 0) {
                             let used = view.cash_flow_cents.max(0);
                             let ratio = used as f32 / budget as f32;
@@ -345,20 +402,17 @@ fn draw_spending_dashboard(ui: &mut egui::Ui, state: &mut AppState) {
                             } else {
                                 theme::success()
                             };
-                            ui.add(
-                                egui::ProgressBar::new(ratio.clamp(0.0, 1.0))
-                                    .desired_width(ui.available_width())
-                                    .fill(bar_color)
-                                    .text(format!(
-                                        "{} / {} ({:.0}%)",
-                                        money(view.cash_flow_cents),
-                                        money(budget),
-                                        ratio * 100.0
-                                    )),
+                            studio_progress_bar(
+                                ui,
+                                ratio,
+                                bar_color,
+                                &format!("{} of {}", money(view.cash_flow_cents), money(budget)),
+                                &format!("{:.0}%", ratio * 100.0),
                             );
                         } else {
                             pill_badge(ui, "NO TARGET SET", theme::muted(), theme::panel());
                         }
+                        ui.add_space(6.0);
                         kv_row(
                             ui,
                             "Remaining budget",
@@ -368,6 +422,7 @@ fn draw_spending_dashboard(ui: &mut egui::Ui, state: &mut AppState) {
                         );
                         kv_row(ui, "Period cash flow", money(view.cash_flow_cents));
 
+                        ui.add_space(4.0);
                         egui::CollapsingHeader::new("Full period breakdown")
                             .id_salt(("period_breakdown", label))
                             .default_open(false)
@@ -385,10 +440,16 @@ fn draw_spending_dashboard(ui: &mut egui::Ui, state: &mut AppState) {
                             });
                     }
                     Err(error) => {
-                        ui.colored_label(theme::danger(), error);
+                        ui.label(semibold_text(error, theme::TYPE_META, theme::danger()));
                     }
                 }
             });
         }
     });
+
+    if let Some((period, cents)) = pending_budget_action {
+        if let Err(err) = state.dispatch(AppAction::SetBudget { period, cents }) {
+            state.message = err;
+        }
+    }
 }

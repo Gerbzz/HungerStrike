@@ -1,49 +1,12 @@
-use bevy_egui::egui::{self, RichText};
+use bevy_egui::egui::{self, RichText, Stroke};
 use hungerstrike_core::{review, DraftItem, ReceiptDraft, RefundLine};
 
 use super::{
-    kv_row, money, parse_money, pill_badge, primary_cta, secondary_button, section_eyebrow,
-    status_banner, studio_card, subtle_card,
+    category_picker, hairline_divider, icon_only_button, icons, inset_strip, kv_row, money,
+    mono_num, page_heading, parse_money, pill_badge, primary_cta, secondary_button,
+    section_heading, semibold_text, status_banner, studio_card, studio_progress_bar,
 };
 use crate::{ocr, theme, AppAction, AppState, ReceiptCommit};
-
-const CATEGORIES: &[(&str, &str)] = &[
-    ("food.produce", "Food · produce"),
-    ("food.dairy", "Food · dairy & eggs"),
-    ("food.meat", "Food · meat & fish"),
-    ("food.pantry", "Food · pantry"),
-    ("food.beverage", "Food · drinks"),
-    ("food.frozen", "Food · frozen"),
-    ("food.other", "Food · other"),
-    ("household.cleaning", "Household · cleaning"),
-    ("household.paper", "Household · paper"),
-    ("household.other", "Household · other"),
-];
-
-fn category_label(category: &str) -> String {
-    CATEGORIES
-        .iter()
-        .find(|(value, _)| *value == category)
-        .map(|(_, label)| (*label).to_string())
-        .unwrap_or_else(|| {
-            if category == "unclassified" {
-                "Choose a category".into()
-            } else {
-                category.to_string()
-            }
-        })
-}
-
-fn category_picker(ui: &mut egui::Ui, id: impl std::hash::Hash, category: &mut String) {
-    egui::ComboBox::from_id_salt(id)
-        .selected_text(category_label(category))
-        .width(185.0)
-        .show_ui(ui, |ui| {
-            for (value, label) in CATEGORIES {
-                ui.selectable_value(category, (*value).to_string(), *label);
-            }
-        });
-}
 
 fn money_field(ui: &mut egui::Ui, value: &mut i64) -> egui::Response {
     ui.add(
@@ -57,7 +20,14 @@ fn money_field(ui: &mut egui::Ui, value: &mut i64) -> egui::Response {
 
 fn optional_money(ui: &mut egui::Ui, label: &str, value: &mut Option<i64>) {
     ui.horizontal(|ui| {
-        ui.add_sized([122.0, 22.0], egui::Label::new(label));
+        ui.add_sized(
+            [122.0, 22.0],
+            egui::Label::new(
+                RichText::new(label)
+                    .size(theme::TYPE_BODY)
+                    .color(theme::text()),
+            ),
+        );
         let mut known = value.is_some();
         if ui
             .checkbox(&mut known, "printed")
@@ -115,25 +85,24 @@ pub(super) fn draw_workspace(ctx: &egui::Context, state: &mut AppState) {
     ensure_preview_texture(ctx, state);
     let win_w = ctx.content_rect().width();
     let summary_default_w = if win_w < 1180.0 {
-        (win_w * 0.24).clamp(240.0, 316.0)
+        (win_w * 0.24).clamp(236.0, 310.0)
     } else {
-        316.0
+        310.0
     };
     let photo_default_w = if win_w < 1180.0 {
-        (win_w * 0.26).clamp(230.0, 370.0)
+        (win_w * 0.26).clamp(224.0, 360.0)
     } else {
-        370.0
+        360.0
     };
 
-    // Resizable right reconciliation & confirmation inspector.
     egui::SidePanel::right("receipt_review_summary")
         .resizable(true)
         .default_width(summary_default_w)
-        .width_range(236.0..=440.0)
+        .width_range(232.0..=430.0)
         .frame(
             egui::Frame::default()
                 .fill(theme::panel())
-                .stroke(egui::Stroke::new(1.0_f32, theme::border()))
+                .stroke(Stroke::new(1.0_f32, theme::border()))
                 .inner_margin(egui::Margin::same(14)),
         )
         .show(ctx, |ui| {
@@ -144,16 +113,15 @@ pub(super) fn draw_workspace(ctx: &egui::Context, state: &mut AppState) {
                 .show(ui, |ui| draw_reconciliation_inspector(ui, state));
         });
 
-    // Resizable side-by-side Receipt Photo Viewer when an OCR photo scan is active!
     if state.receipt_preview.is_some() && state.show_receipt_photo {
         egui::SidePanel::left("receipt_photo_split")
             .resizable(true)
             .default_width(photo_default_w)
-            .width_range(220.0..=620.0)
+            .width_range(216.0..=580.0)
             .frame(
                 egui::Frame::default()
                     .fill(theme::panel())
-                    .stroke(egui::Stroke::new(1.0_f32, theme::border()))
+                    .stroke(Stroke::new(1.0_f32, theme::border()))
                     .inner_margin(egui::Margin::same(14)),
             )
             .show(ctx, |ui| {
@@ -165,7 +133,7 @@ pub(super) fn draw_workspace(ctx: &egui::Context, state: &mut AppState) {
         .frame(
             egui::Frame::default()
                 .fill(theme::bg())
-                .inner_margin(egui::Margin::same(22)),
+                .inner_margin(egui::Margin::same(20)),
         )
         .show(ctx, |ui| {
             egui::ScrollArea::vertical()
@@ -184,7 +152,7 @@ pub(super) fn draw_workspace(ctx: &egui::Context, state: &mut AppState) {
 
 fn draw_photo_split_panel(ui: &mut egui::Ui, state: &mut AppState) {
     ui.horizontal(|ui| {
-        section_eyebrow(ui, "SCANNED RECEIPT PHOTO");
+        section_heading(ui, "Scanned photo");
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if secondary_button(ui, true, "Hide").clicked() {
                 state.show_receipt_photo = false;
@@ -196,18 +164,41 @@ fn draw_photo_split_panel(ui: &mut egui::Ui, state: &mut AppState) {
         return;
     };
 
+    ui.add_space(4.0);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 5.0;
-        if secondary_button(ui, state.receipt_zoom > 0.55, "−").clicked() {
+        if icon_only_button(
+            ui,
+            state.receipt_zoom > 0.55,
+            icons::Icon::Minus,
+            "Zoom out receipt photo",
+        )
+        .on_hover_text("Zoom out")
+        .clicked()
+        {
             state.receipt_zoom = (state.receipt_zoom - 0.25).max(0.5);
         }
-        pill_badge(
+        egui::Frame::default()
+            .fill(theme::surface())
+            .stroke(Stroke::new(1.0_f32, theme::border_subtle()))
+            .corner_radius(5)
+            .inner_margin(egui::Margin::symmetric(8, 4))
+            .show(ui, |ui| {
+                ui.label(mono_num(
+                    format!("{:.0}%", state.receipt_zoom * 100.0),
+                    theme::TYPE_META,
+                    theme::text(),
+                ));
+            });
+        if icon_only_button(
             ui,
-            &format!("{:.0}%", state.receipt_zoom * 100.0),
-            theme::text(),
-            theme::surface(),
-        );
-        if secondary_button(ui, state.receipt_zoom < 2.45, "+").clicked() {
+            state.receipt_zoom < 2.45,
+            icons::Icon::Plus,
+            "Zoom in receipt photo",
+        )
+        .on_hover_text("Zoom in")
+        .clicked()
+        {
             state.receipt_zoom = (state.receipt_zoom + 0.25).min(2.5);
         }
         if secondary_button(ui, (state.receipt_zoom - 1.0).abs() > 0.01, "Fit").clicked() {
@@ -216,21 +207,21 @@ fn draw_photo_split_panel(ui: &mut egui::Ui, state: &mut AppState) {
         ui.checkbox(&mut state.show_ocr_boxes, "OCR boxes");
     });
 
-    ui.label(
-        RichText::new(format!(
-            "{}×{} px · {} detected text boxes · held in RAM only",
+    ui.label(mono_num(
+        format!(
+            "{}x{} px · {} text regions · RAM only",
             preview.width,
             preview.height,
             preview.boxes.len()
-        ))
-        .size(11.5)
-        .color(theme::muted()),
-    );
-    ui.add_space(4.0);
+        ),
+        theme::TYPE_MICRO,
+        theme::muted(),
+    ));
+    ui.add_space(6.0);
 
     egui::Frame::default()
         .fill(theme::field())
-        .stroke(egui::Stroke::new(1.0_f32, theme::border()))
+        .stroke(Stroke::new(1.0_f32, theme::border()))
         .corner_radius(8)
         .inner_margin(egui::Margin::same(8))
         .show(ui, |ui| {
@@ -247,7 +238,7 @@ fn draw_photo_split_panel(ui: &mut egui::Ui, state: &mut AppState) {
                         let resp = ui.add(egui::Image::new((tex.id(), egui::vec2(draw_w, draw_h))));
                         if state.show_ocr_boxes {
                             let img_rect = resp.rect;
-                            let stroke = egui::Stroke::new(1.25_f32, theme::accent());
+                            let stroke = Stroke::new(1.25_f32, theme::accent());
                             for (idx, ocr_box) in preview.boxes.iter().enumerate() {
                                 let [l, t, r, b] = ocr_box.norm_rect;
                                 let box_rect = egui::Rect::from_min_max(
@@ -262,7 +253,7 @@ fn draw_photo_split_panel(ui: &mut egui::Ui, state: &mut AppState) {
                                 );
                                 ui.painter().rect(
                                     box_rect,
-                                    2,
+                                    2.0,
                                     egui::Color32::from_rgba_unmultiplied(249, 115, 22, 22),
                                     stroke,
                                     egui::StrokeKind::Outside,
@@ -281,9 +272,8 @@ fn draw_photo_split_panel(ui: &mut egui::Ui, state: &mut AppState) {
 }
 
 fn draw_reconciliation_inspector(ui: &mut egui::Ui, state: &mut AppState) {
-    section_eyebrow(ui, "RECEIPT  /  VERIFICATION");
-    ui.heading("Reconciliation");
-    ui.add_space(4.0);
+    page_heading(ui, "Reconciliation");
+    ui.add_space(6.0);
 
     if let Some(draft) = &state.draft {
         let valid = review(draft.clone()).is_ok();
@@ -300,24 +290,26 @@ fn draw_reconciliation_inspector(ui: &mut egui::Ui, state: &mut AppState) {
                 ("NEEDS CORRECTION", theme::warn(), theme::warn_fill())
             };
             pill_badge(ui, badge_text, fg, bg);
-            ui.add_space(6.0);
+            ui.add_space(8.0);
 
             let progress = if total_lines == 0 {
                 0.0
             } else {
                 checked as f32 / total_lines as f32
             };
-            ui.add(
-                egui::ProgressBar::new(progress)
-                    .desired_width(ui.available_width())
-                    .fill(if checked == total_lines && total_lines > 0 {
-                        theme::success()
-                    } else {
-                        theme::accent()
-                    })
-                    .text(format!("{checked} / {total_lines} lines verified")),
+            let fill = if checked == total_lines && total_lines > 0 {
+                theme::success()
+            } else {
+                theme::accent()
+            };
+            studio_progress_bar(
+                ui,
+                progress,
+                fill,
+                "Lines verified",
+                &format!("{checked} / {total_lines}"),
             );
-            ui.add_space(6.0);
+            ui.add_space(8.0);
 
             let summed_items: Option<i64> = draft
                 .items
@@ -337,7 +329,7 @@ fn draw_reconciliation_inspector(ui: &mut egui::Ui, state: &mut AppState) {
             if let Some(adj) = draft.unallocated_cents {
                 kv_row(ui, "Reconciliation", money(adj));
             }
-            ui.separator();
+            hairline_divider(ui);
             kv_row(
                 ui,
                 "Printed subtotal",
@@ -367,30 +359,32 @@ fn draw_reconciliation_inspector(ui: &mut egui::Ui, state: &mut AppState) {
 
         if state.source_match.is_some() {
             ui.add_space(8.0);
-            subtle_card(ui, |ui| {
+            inset_strip(ui, theme::warn_fill(), |ui| {
                 pill_badge(
                     ui,
                     "DUPLICATE SOURCE DETECTED",
                     theme::warn(),
-                    theme::warn_fill(),
+                    theme::surface(),
                 );
+                ui.add_space(4.0);
                 ui.label(
                     RichText::new(
                         "Matches an already confirmed receipt source. Re-confirming is idempotent unless acknowledged as a separate purchase.",
                     )
-                    .size(12.0)
-                    .color(theme::muted()),
+                    .size(theme::TYPE_META)
+                    .color(theme::text()),
                 );
             });
         }
     } else {
-        subtle_card(ui, |ui| {
-            ui.label(RichText::new("No active receipt draft").strong());
+        studio_card(ui, |ui| {
+            section_heading(ui, "No active draft");
+            ui.add_space(4.0);
             ui.label(
                 RichText::new(
-                    "Open a local PNG/JPEG receipt photo for offline OCR or paste raw receipt lines, then verify each line.",
+                    "Open a local PNG or JPEG receipt photo for offline OCR, paste raw receipt lines, or load the sample receipt to test line verification.",
                 )
-                .size(12.5)
+                .size(theme::TYPE_META)
                 .color(theme::muted()),
             );
         });
@@ -398,16 +392,24 @@ fn draw_reconciliation_inspector(ui: &mut egui::Ui, state: &mut AppState) {
 
     ui.add_space(12.0);
     studio_card(ui, |ui| {
-        section_eyebrow(ui, "SAFEGUARD RULES");
+        section_heading(ui, "Safeguard rules");
+        ui.add_space(4.0);
         for rule in [
             "Every purchase line must be ticked after human comparison.",
-            "Subtotal + tax must reconcile with printed total.",
+            "Subtotal plus tax must reconcile with printed total.",
             "Receipts never invent expiry dates; opt-in estimates are labelled.",
             "Photo pixels and raw OCR text are wiped on confirm or discard.",
         ] {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("•").color(theme::accent()));
-                ui.label(RichText::new(rule).size(12.0).color(theme::muted()));
+            ui.horizontal(|ui| {
+                icons::status_dot(ui, 2.5, theme::accent());
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(rule)
+                            .size(theme::TYPE_META)
+                            .color(theme::muted()),
+                    )
+                    .wrap(),
+                );
             });
         }
     });
@@ -425,9 +427,8 @@ fn run_estimate(state: &mut AppState, draft: &mut ReceiptDraft, index: Option<us
 }
 
 fn draw_receipt_editor(ui: &mut egui::Ui, state: &mut AppState) {
-    section_eyebrow(ui, "RECEIPT STUDIO  /  OFFLINE OCR & LINE REVIEW");
     ui.horizontal(|ui| {
-        ui.heading("Add & verify a receipt");
+        page_heading(ui, "Add & verify a receipt");
         if state.receipt_preview.is_some() && !state.show_receipt_photo {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if secondary_button(ui, true, "Show receipt photo").clicked() {
@@ -438,12 +439,12 @@ fn draw_receipt_editor(ui: &mut egui::Ui, state: &mut AppState) {
     });
     ui.label(
         RichText::new(
-            "Scan a PNG/JPEG receipt offline or paste text. Nothing touches SQLite until every line is checked and totals reconcile.",
+            "Scan a PNG or JPEG receipt offline or paste text. Nothing touches SQLite until every line is checked and totals reconcile.",
         )
-        .size(13.0)
+        .size(theme::TYPE_BODY)
         .color(theme::muted()),
     );
-    ui.add_space(8.0);
+    ui.add_space(10.0);
 
     let running = state.ocr_running();
     studio_card(ui, |ui| {
@@ -486,6 +487,18 @@ fn draw_receipt_editor(ui: &mut egui::Ui, state: &mut AppState) {
                     state.message = error;
                 }
             }
+            if state.draft.is_none()
+                && !running
+                && secondary_button(ui, true, "Try sample receipt")
+                    .on_hover_text(
+                        "Load a built-in synthetic receipt draft to walk through verification",
+                    )
+                    .clicked()
+            {
+                if let Err(error) = state.dispatch(AppAction::LoadSampleReceipt) {
+                    state.message = error;
+                }
+            }
             if secondary_button(
                 ui,
                 running || state.draft.is_some() || !state.raw_text.is_empty(),
@@ -502,22 +515,22 @@ fn draw_receipt_editor(ui: &mut egui::Ui, state: &mut AppState) {
             }
             if running {
                 ui.add(egui::Spinner::new().color(theme::accent()));
-                ui.label(
-                    RichText::new("Running offline ocrs detection & recognition…")
-                        .size(13.0)
-                        .color(theme::accent_bright()),
-                );
+                ui.label(semibold_text(
+                    "Running offline OCR detection & recognition…",
+                    theme::TYPE_BODY,
+                    theme::accent_bright(),
+                ));
             }
         });
 
-        ui.add_space(4.0);
-        egui::CollapsingHeader::new("Raw / pasted receipt text")
+        ui.add_space(6.0);
+        egui::CollapsingHeader::new("Raw or pasted receipt text")
             .id_salt("receipt_source_text")
             .default_open(state.draft.is_none())
             .show(ui, |ui| {
                 egui::ScrollArea::vertical()
                     .id_salt("receipt_source_scroll")
-                    .max_height(160.0)
+                    .max_height(150.0)
                     .show(ui, |ui| {
                         ui.add(
                             egui::TextEdit::multiline(&mut state.raw_text)
@@ -534,19 +547,19 @@ fn draw_receipt_editor(ui: &mut egui::Ui, state: &mut AppState) {
 
     let Some(mut draft) = state.draft.take() else {
         ui.add_space(12.0);
-        subtle_card(ui, |ui| {
-            ui.horizontal(|ui| {
+        inset_strip(ui, theme::surface(), |ui| {
+            ui.horizontal_wrapped(|ui| {
                 pill_badge(
                     ui,
-                    "PRIVACY GUARANTEE",
+                    "LOCAL PRIVACY",
                     theme::success(),
                     theme::success_fill(),
                 );
                 ui.label(
                     RichText::new(
-                        "Receipt photos and raw OCR text never leave memory; only verified item fields and sanitized audit hashes are stored.",
+                        "Receipt photos and raw OCR text stay strictly in memory; only verified item fields and sanitized audit hashes are written to SQLite.",
                     )
-                    .size(12.5)
+                    .size(theme::TYPE_META)
                     .color(theme::muted()),
                 );
             });
@@ -554,14 +567,19 @@ fn draw_receipt_editor(ui: &mut egui::Ui, state: &mut AppState) {
         return;
     };
 
-    ui.add_space(10.0);
+    ui.add_space(12.0);
     studio_card(ui, |ui| {
-        section_eyebrow(ui, "RECEIPT HEADER");
+        section_heading(ui, "Receipt details");
+        ui.add_space(4.0);
         egui::Grid::new("receipt_detail_grid")
             .num_columns(2)
             .spacing(egui::vec2(16.0, 8.0))
             .show(ui, |ui| {
-                ui.label("Receipt ID");
+                ui.label(
+                    RichText::new("Receipt ID")
+                        .size(theme::TYPE_BODY)
+                        .color(theme::text()),
+                );
                 let previous_id = draft.id.clone();
                 if ui
                     .add(egui::TextEdit::singleline(&mut draft.id).desired_width(190.0))
@@ -577,13 +595,17 @@ fn draw_receipt_editor(ui: &mut egui::Ui, state: &mut AppState) {
                 }
                 ui.end_row();
 
-                ui.label("Purchase date");
+                ui.label(
+                    RichText::new("Purchase date")
+                        .size(theme::TYPE_BODY)
+                        .color(theme::text()),
+                );
                 let previous_date = draft.purchase_date.clone();
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     text_field(ui, &mut draft.purchase_date, 124.0, "YYYY-MM-DD");
                     ui.label(
                         RichText::new("Used for spending periods; never sets an expiry date.")
-                            .size(12.0)
+                            .size(theme::TYPE_META)
                             .color(theme::muted()),
                     );
                 });
@@ -593,39 +615,34 @@ fn draw_receipt_editor(ui: &mut egui::Ui, state: &mut AppState) {
                 ui.end_row();
             });
 
-        ui.add_space(4.0);
+        ui.add_space(6.0);
         optional_money(ui, "Printed subtotal", &mut draft.printed_subtotal_cents);
         optional_money(ui, "Printed tax", &mut draft.printed_tax_cents);
         optional_money(ui, "Printed total", &mut draft.printed_total_cents);
 
         if let Some((id, date)) = &state.source_match {
-            ui.add_space(6.0);
-            egui::Frame::default()
-                .fill(theme::warn_fill())
-                .stroke(egui::Stroke::new(1.0_f32, theme::warn()))
-                .corner_radius(7)
-                .inner_margin(egui::Margin::symmetric(10, 8))
-                .show(ui, |ui| {
-                    ui.label(
-                        RichText::new(format!(
-                            "Matches saved receipt {id} ({date}). Confirming again records a no-op duplicate."
-                        ))
-                        .size(12.5)
-                        .color(theme::warn()),
-                    );
-                    ui.checkbox(
-                        &mut state.separate_ack,
-                        "This is a genuinely separate purchase (I assigned a unique receipt ID & date)",
-                    );
-                });
+            hairline_divider(ui);
+            inset_strip(ui, theme::warn_fill(), |ui| {
+                ui.label(semibold_text(
+                    format!(
+                        "Matches saved receipt {id} ({date}). Confirming again records a no-op duplicate."
+                    ),
+                    theme::TYPE_META,
+                    theme::warn(),
+                ));
+                ui.checkbox(
+                    &mut state.separate_ack,
+                    "This is a genuinely separate purchase (I assigned a unique receipt ID & date)",
+                );
+            });
         }
     });
 
-    ui.add_space(12.0);
+    ui.add_space(14.0);
     let total_lines = draft.items.len();
     let checked = draft.items.iter().filter(|item| item.reviewed).count();
-    ui.horizontal(|ui| {
-        ui.label(RichText::new("Purchase lines").strong().size(17.0));
+    ui.horizontal_wrapped(|ui| {
+        section_heading(ui, "Purchase lines");
         pill_badge(
             ui,
             &format!("{checked} / {total_lines} VERIFIED"),
@@ -643,11 +660,12 @@ fn draw_receipt_editor(ui: &mut egui::Ui, state: &mut AppState) {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.label(
                 RichText::new("Compare each line against the receipt, edit fields, then tick")
-                    .size(12.0)
+                    .size(theme::TYPE_META)
                     .color(theme::muted()),
             );
         });
     });
+    ui.add_space(4.0);
 
     let mut remove = None;
     let mut estimate = None;
@@ -699,7 +717,7 @@ fn draw_receipt_editor(ui: &mut egui::Ui, state: &mut AppState) {
         run_estimate(state, &mut draft, Some(index));
     }
 
-    ui.add_space(8.0);
+    ui.add_space(10.0);
     egui::CollapsingHeader::new(format!(
         "Refunds and unallocated adjustments ({})",
         draft.refunds.len() + draft.unallocated_adjustments.len()
@@ -722,7 +740,7 @@ fn draw_receipt_editor(ui: &mut egui::Ui, state: &mut AppState) {
                             .desired_width(180.0)
                             .hint_text("Item name"),
                     );
-                    category_picker(ui, ("refund_category", index), &mut refund.category);
+                    category_picker(ui, ("refund_category", index), &mut refund.category, 175.0);
                     ui.label("Amount");
                     money_field(ui, &mut refund.amount_cents);
                     if secondary_button(ui, true, "Remove").clicked() {
@@ -740,7 +758,7 @@ fn draw_receipt_editor(ui: &mut egui::Ui, state: &mut AppState) {
                     text_field(ui, &mut refund.inventory_quantity_to_reverse, 56.0, "0");
                 });
             });
-            ui.add_space(4.0);
+            ui.add_space(6.0);
         }
         if let Some(index) = remove_refund {
             draft.refunds.remove(index);
@@ -756,10 +774,10 @@ fn draw_receipt_editor(ui: &mut egui::Ui, state: &mut AppState) {
                 inventory_quantity_to_reverse: None,
             });
         }
-        ui.separator();
+        hairline_divider(ui);
         ui.label(
             RichText::new("Unallocated receipt adjustments:")
-                .size(12.5)
+                .size(theme::TYPE_META)
                 .color(theme::muted()),
         );
         let mut remove_adjustment = None;
@@ -789,35 +807,56 @@ fn draw_receipt_editor(ui: &mut egui::Ui, state: &mut AppState) {
     let valid = review(draft.clone()).is_ok();
     let unchecked = draft.items.iter().filter(|item| !item.reviewed).count();
     let ready = valid && unchecked == 0;
+    let matches_saved_id = state.saved_receipt_ids.contains(&draft.id);
     let mut confirmed = false;
 
     studio_card(ui, |ui| {
-        section_eyebrow(ui, "FINAL COMMIT");
+        section_heading(ui, "Confirm & save");
+        ui.add_space(4.0);
         if ready {
-            ui.colored_label(
-                theme::success(),
-                "Totals reconcile and every line is human-verified. Ready to commit to local SQLite.",
-            );
+            ui.horizontal_wrapped(|ui| {
+                icons::inline(ui, icons::Icon::Check, 14.0, theme::success());
+                ui.label(semibold_text(
+                    "Totals reconcile and every line is human-verified. Ready to commit to local SQLite.",
+                    theme::TYPE_BODY,
+                    theme::success(),
+                ));
+            });
         } else {
             for problem in &problems {
-                ui.colored_label(theme::warn(), format!("• {problem}"));
+                ui.horizontal_wrapped(|ui| {
+                    icons::inline(ui, icons::Icon::Alert, 13.0, theme::warn());
+                    ui.label(
+                        RichText::new(problem)
+                            .size(theme::TYPE_META)
+                            .color(theme::warn()),
+                    );
+                });
             }
             if !valid && problems.is_empty() {
-                ui.colored_label(
-                    theme::warn(),
-                    "• Resolve the line-level warnings highlighted above.",
-                );
+                ui.horizontal_wrapped(|ui| {
+                    icons::inline(ui, icons::Icon::Alert, 13.0, theme::warn());
+                    ui.label(
+                        RichText::new("Resolve the line-level warnings highlighted above.")
+                            .size(theme::TYPE_META)
+                            .color(theme::warn()),
+                    );
+                });
             }
             if unchecked > 0 {
-                ui.colored_label(
-                    theme::warn(),
-                    format!(
-                        "• Tick every purchase line after verifying it ({unchecked} remaining)."
-                    ),
-                );
+                ui.horizontal_wrapped(|ui| {
+                    icons::inline(ui, icons::Icon::Info, 13.0, theme::warn());
+                    ui.label(
+                        RichText::new(format!(
+                            "Tick every purchase line after verifying it ({unchecked} remaining)."
+                        ))
+                        .size(theme::TYPE_META)
+                        .color(theme::warn()),
+                    );
+                });
             }
         }
-        ui.add_space(6.0);
+        ui.add_space(8.0);
         ui.horizontal_wrapped(|ui| {
             if primary_cta(ui, ready, "Confirm & stock kitchen").clicked() {
                 state.draft = Some(draft.clone());
@@ -840,8 +879,16 @@ fn draw_receipt_editor(ui: &mut egui::Ui, state: &mut AppState) {
                     Err(error) => state.message = error,
                 }
             }
-            if secondary_button(ui, ready, "Replace saved receipt with matching ID")
-                .on_hover_text("Atomically updates an earlier receipt with the same ID if stock has not been consumed")
+            // Progressive disclosure: only show receipt replacement when draft.id actually exists in SQLite.
+            if matches_saved_id
+                && secondary_button(
+                    ui,
+                    ready,
+                    format!("Replace saved receipt ({})", draft.id),
+                )
+                .on_hover_text(
+                    "Atomically updates the existing receipt with this ID if stock has not been consumed",
+                )
                 .clicked()
             {
                 state.draft = Some(draft.clone());
@@ -881,7 +928,7 @@ fn draw_draft_line(
 
     egui::Frame::default()
         .fill(fill)
-        .stroke(egui::Stroke::new(1.0_f32, border))
+        .stroke(Stroke::new(1.0_f32, border))
         .corner_radius(9)
         .inner_margin(egui::Margin::symmetric(14, 10))
         .show(ui, |ui| {
@@ -897,7 +944,7 @@ fn draw_draft_line(
                 );
                 ui.add(
                     egui::TextEdit::singleline(&mut item.name)
-                        .desired_width((ui.available_width() - 200.0).max(130.0))
+                        .desired_width((ui.available_width() - 196.0).max(120.0))
                         .hint_text("Item name")
                         .font(egui::TextStyle::Button),
                 );
@@ -917,20 +964,19 @@ fn draw_draft_line(
             });
 
             if !item.raw.trim().is_empty() {
-                ui.label(
-                    RichText::new(format!("OCR: {}", item.raw.trim()))
-                        .monospace()
-                        .size(11.5)
-                        .color(theme::muted()),
-                );
+                ui.label(mono_num(
+                    format!("OCR: {}", item.raw.trim()),
+                    theme::TYPE_MICRO,
+                    theme::muted(),
+                ));
             }
 
             ui.horizontal_wrapped(|ui| {
                 ui.label("Qty");
-                text_field(ui, &mut item.quantity, 56.0, "1");
+                text_field(ui, &mut item.quantity, 54.0, "1");
                 ui.label("Unit");
-                text_field(ui, &mut item.unit, 66.0, "each");
-                category_picker(ui, ("draft_category", index), &mut item.category);
+                text_field(ui, &mut item.unit, 62.0, "each");
+                category_picker(ui, ("draft_category", index), &mut item.category, 178.0);
                 ui.label("Gross");
                 let mut gross = item.gross_cents.unwrap_or(0);
                 if item.gross_cents.is_some() {
@@ -945,22 +991,22 @@ fn draw_draft_line(
                 item.net_cents = item
                     .gross_cents
                     .and_then(|g| g.checked_add(item.discount_cents));
-                ui.label(
-                    RichText::new(format!(
+                ui.label(mono_num(
+                    format!(
                         "= {}",
                         item.net_cents
                             .map(money)
                             .unwrap_or_else(|| "unknown".into())
-                    ))
-                    .strong()
-                    .color(theme::accent_bright()),
-                );
+                    ),
+                    theme::TYPE_BODY,
+                    theme::accent_bright(),
+                ));
             });
 
             ui.horizontal_wrapped(|ui| {
                 ui.label("Expiry");
                 let before = item.expiry_date.clone();
-                if text_field(ui, &mut item.expiry_date, 108.0, "YYYY-MM-DD")
+                if text_field(ui, &mut item.expiry_date, 106.0, "YYYY-MM-DD")
                     && item.expiry_date != before
                 {
                     item.expiry_estimated = false;
@@ -985,7 +1031,7 @@ fn draw_draft_line(
                         theme::muted(),
                     ),
                 };
-                ui.label(RichText::new(note).size(11.5).color(color));
+                ui.label(RichText::new(note).size(theme::TYPE_MICRO).color(color));
             });
 
             let mut notes: Vec<String> = problems.iter().map(|p| p.to_string()).collect();
@@ -998,7 +1044,7 @@ fn draw_draft_line(
             if !notes.is_empty() {
                 ui.label(
                     RichText::new(notes.join("  ·  "))
-                        .size(12.0)
+                        .size(theme::TYPE_META)
                         .color(theme::warn()),
                 );
             }

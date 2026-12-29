@@ -1,6 +1,6 @@
 use hungerstrike_core::{
-    apply_import, confirm_receipt, export_backup, parse_text, preview_import, restore_last_import,
-    review, snapshot, ApplyOutcome, ReplaceOrReconcile, Store,
+    apply_import, confirm_receipt, export_backup, has_restore_point, parse_text, preview_import,
+    restore_last_import, review, snapshot, ApplyOutcome, ReplaceOrReconcile, Store,
 };
 
 fn fixture(name: &str) -> String {
@@ -79,12 +79,15 @@ fn replace_has_a_local_restore_point_and_reconcile_is_duplicate_safe() {
         .unwrap()
         .to_bytes()
         .unwrap();
+    assert!(!has_restore_point(&target).unwrap());
     assert_eq!(
         apply_import(&mut target, &first, ReplaceOrReconcile::Replace).unwrap(),
         ApplyOutcome::Imported
     );
+    assert!(has_restore_point(&target).unwrap());
     assert_eq!(snapshot(&target).unwrap().cash_flow_cents, 1769);
     restore_last_import(&mut target).unwrap();
+    assert!(!has_restore_point(&target).unwrap());
     assert_eq!(snapshot(&target).unwrap().cash_flow_cents, 2725);
 }
 
@@ -118,11 +121,13 @@ fn undo_refuses_to_discard_changes_made_after_replacement() {
         .to_bytes()
         .unwrap();
     apply_import(&mut target, &second, ReplaceOrReconcile::Replace).unwrap();
+    assert!(has_restore_point(&target).unwrap());
     confirm_receipt(
         &mut target,
         review(parse_text(&fixture("R001-purchase.txt"))).unwrap(),
     )
     .unwrap();
+    assert!(!has_restore_point(&target).unwrap());
     assert!(restore_last_import(&mut target).is_err());
     assert_eq!(snapshot(&target).unwrap().cash_flow_cents, 2725);
 }

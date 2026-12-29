@@ -4,6 +4,8 @@
 )]
 
 mod brand_icon;
+#[cfg(test)]
+mod e2e_smoke;
 mod ocr;
 mod platform;
 mod review_hints;
@@ -15,12 +17,15 @@ use bevy::prelude::*;
 use bevy::render::view::screenshot::{save_to_disk, Screenshot, ScreenshotCaptured};
 use bevy_egui::{EguiContexts, EguiPlugin, EguiPrimaryContextPass};
 use hungerstrike_core::{
-    add_recipe_missing_to_shopping, add_recipes_missing_to_shopping, apply_import, budget_view,
-    confirm_receipt, confirm_separate_purchase, cook_recipe, correct_receipt, estimate_expiry,
-    export_backup, matching_source_receipt, parse_text, parse_user_date, preview_import,
-    record_inventory_action, remove_shopping_item, restore_last_import, review, set_budget,
-    set_ui_theme, snapshot, ui_theme, AppSnapshot, ImportPreview, InventoryAction, Period,
-    ReceiptDraft, Recipe, RecipeCollection, ReplaceOrReconcile, Store,
+    add_manual_shopping_item, add_recipe_missing_to_shopping, add_recipes_missing_to_shopping,
+    apply_import, budget_view, clear_shopping_list, confirm_receipt, confirm_separate_purchase,
+    cook_recipe, correct_receipt, estimate_expiry, export_backup, has_restore_point,
+    matching_source_receipt, parse_text, parse_user_date, preview_import, recategorize_item,
+    record_inventory_action, reduce_motion, remove_shopping_item, restore_last_import, review,
+    saved_receipt_ids, set_budget, set_reduce_motion, set_ui_scale, set_ui_theme, set_week_start,
+    snapshot, suggest_meals, ui_scale, ui_theme, week_start, AppSnapshot, ApplyOutcome, BudgetView,
+    ConfirmOutcome, ImportPreview, InventoryAction, MealSuggestion, Period, ReceiptDraft, Recipe,
+    RecipeCollection, ReplaceOrReconcile, Store,
 };
 use std::{
     collections::HashSet,
@@ -64,23 +69,41 @@ pub(crate) enum AppAction {
     SelectZone(String),
     SelectLot(String),
     Inventory(InventoryAction),
+    RecategorizeLine {
+        line_id: String,
+        category: String,
+    },
     CookRecipe(Recipe),
     AddMissingToShopping(Recipe),
     AddMissingBatch(Vec<Recipe>),
+    AddManualShopping {
+        name: String,
+        quantity: String,
+        unit: String,
+    },
     RemoveShopping {
         name: String,
         unit: String,
     },
+    ClearShopping,
     ParseReceipt,
+    LoadSampleReceipt,
     StartOcr(Vec<u8>),
     /// Estimate expiry for one draft line (`Some(index)`) or all undated lines.
     EstimateExpiry(Option<usize>),
     Commit(ReceiptCommit),
     CancelReceipt,
+    SetBudget {
+        period: Period,
+        cents: Option<i64>,
+    },
+    SetWeekStart(u8),
     PreviewBackup(Vec<u8>),
     ApplyBackup(ReplaceOrReconcile),
     UndoBackup,
     SetTheme(theme::ThemePref),
+    SetReduceMotion(bool),
+    SetUiScale(f32),
 }
 
 struct OcrTask {
@@ -112,13 +135,38 @@ pub(crate) struct AppState {
     pub dark: bool,
     /// Theme the egui style was last built for.
     pub applied_dark: Option<bool>,
-    pub category: String,
+    /// Reduce continuous 3D camera & door easing.
+    pub reduce_motion: bool,
+    /// Saved UI scale factor (0.90..=1.25).
+    pub ui_scale: f32,
+    pub applied_ui_scale: Option<f32>,
+    /// Selected confirmed line for category editing in Kitchen.
+    pub recategorize_line_id: Option<String>,
+    pub recategorize_value: String,
+    /// Inline confirmation guardrails for destructive stock actions.
+    pub pending_discard_lot: Option<String>,
+    pub pending_cook_recipe: Option<String>,
+    /// Validated planning/period date (`YYYY-MM-DD`).
     pub reference_date: String,
+    /// Live text buffer for planning/period date so incomplete typing never blanks views.
+    pub planning_date_input: String,
     pub week_start: u8,
     pub weekly_budget: i64,
     pub monthly_budget: i64,
     pub weekly_budget_text: String,
     pub monthly_budget_text: String,
+    /// Cached derived views (recomputed on snapshot/date/week_start changes, never per-frame).
+    pub recipes: Vec<Recipe>,
+    pub cached_meals: Vec<MealSuggestion>,
+    pub cached_weekly_budget: Result<BudgetView, String>,
+    pub cached_monthly_budget: Result<BudgetView, String>,
+    pub saved_receipt_ids: HashSet<String>,
+    pub has_restore_point: bool,
+    /// Inline manual shopping-list entry fields.
+    pub manual_shop_name: String,
+    pub manual_shop_qty: String,
+    pub manual_shop_unit: String,
+    pub confirm_clear_shopping: bool,
     pub backup_bytes: Option<Vec<u8>>,
     pub backup_preview: Option<ImportPreview>,
     pub source_match: Option<(String, String)>,
@@ -154,15 +202,41 @@ pub(crate) struct AppState {
 impl AppState {
     fn new(store: Store, today: String) -> Result<Self, String> {
         let snapshot = snapshot(&store)?;
-        let weekly_budget = budget_view(&store, &today, Period::Week, 0)
-            .ok()
-            .and_then(|view| view.budget_cents)
-            .unwrap_or(0);
         let theme_pref = theme::ThemePref::parse(ui_theme(&store)?.as_deref());
-        let monthly_budget = budget_view(&store, &today, Period::Month, 0)
+        let saved_week_start = week_start(&store)?;
+        let saved_reduce_motion = reduce_motion(&store)?;
+        let saved_ui_scale = ui_scale(&store)?;
+        let saved_ids: HashSet<String> = saved_receipt_ids(&store)?.into_iter().collect();
+        let restore_available = has_restore_point(&store)?;
+        let cached_weekly_budget = budget_view(&store, &today, Period::Week, saved_week_start);
+        let cached_monthly_budget = budget_view(&store, &today, Period::Month, saved_week_start);
+        let weekly_budget = cached_weekly_budget
+            .as_ref()
             .ok()
             .and_then(|view| view.budget_cents)
             .unwrap_or(0);
+        let monthly_budget = cached_monthly_budget
+            .as_ref()
+            .ok()
+            .and_then(|view| view.budget_cents)
+            .unwrap_or(0);
+        let recipes =
+            serde_json::from_str::<RecipeCollection>(include_str!("../../assets/recipes.json"))
+                .map_err(|e| e.to_string())?
+                .recipes;
+        let cached_meals = suggest_meals(&snapshot, &recipes, &today).unwrap_or_default();
+        let weekly_budget_text = cached_weekly_budget
+            .as_ref()
+            .ok()
+            .and_then(|v| v.budget_cents)
+            .map(ui::money)
+            .unwrap_or_default();
+        let monthly_budget_text = cached_monthly_budget
+            .as_ref()
+            .ok()
+            .and_then(|v| v.budget_cents)
+            .map(ui::money)
+            .unwrap_or_default();
         Ok(Self {
             store: Mutex::new(store),
             snapshot,
@@ -181,13 +255,30 @@ impl AppState {
             system_dark: None,
             dark: theme::resolve_dark(theme_pref, None),
             applied_dark: None,
-            category: String::new(),
+            reduce_motion: saved_reduce_motion,
+            ui_scale: saved_ui_scale,
+            applied_ui_scale: None,
+            recategorize_line_id: None,
+            recategorize_value: String::new(),
+            pending_discard_lot: None,
+            pending_cook_recipe: None,
+            planning_date_input: today.clone(),
             reference_date: today,
-            week_start: 0,
+            week_start: saved_week_start,
             weekly_budget,
             monthly_budget,
-            weekly_budget_text: format!("${}.{:02}", weekly_budget / 100, weekly_budget % 100),
-            monthly_budget_text: format!("${}.{:02}", monthly_budget / 100, monthly_budget % 100),
+            weekly_budget_text,
+            monthly_budget_text,
+            recipes,
+            cached_meals,
+            cached_weekly_budget,
+            cached_monthly_budget,
+            saved_receipt_ids: saved_ids,
+            has_restore_point: restore_available,
+            manual_shop_name: String::new(),
+            manual_shop_qty: "1".into(),
+            manual_shop_unit: "each".into(),
+            confirm_clear_shopping: false,
             backup_bytes: None,
             backup_preview: None,
             source_match: None,
@@ -229,9 +320,43 @@ impl AppState {
         self.camera_distance = DEFAULT_CAMERA_DISTANCE;
     }
 
+    /// Recompute cached meal suggestions & budget views when `reference_date` or `week_start` changes.
+    pub fn recompute_derived_views(&mut self) {
+        self.cached_meals =
+            suggest_meals(&self.snapshot, &self.recipes, &self.reference_date).unwrap_or_default();
+        if let Ok(store) = self.store.lock() {
+            self.cached_weekly_budget =
+                budget_view(&store, &self.reference_date, Period::Week, self.week_start);
+            self.cached_monthly_budget =
+                budget_view(&store, &self.reference_date, Period::Month, self.week_start);
+        }
+    }
+
+    /// Validate and commit `planning_date_input` to `reference_date` without blanking views mid-keystroke.
+    pub fn sync_planning_date_input(&mut self) -> bool {
+        let trimmed = self.planning_date_input.trim();
+        if chrono::NaiveDate::parse_from_str(trimmed, "%Y-%m-%d").is_ok() {
+            if self.reference_date != trimmed {
+                self.reference_date = trimmed.to_string();
+                self.recompute_derived_views();
+            }
+            true
+        } else {
+            false
+        }
+    }
+
     pub fn refresh(&mut self) -> Result<(), String> {
-        let store = self.store.lock().map_err(|e| e.to_string())?;
-        self.snapshot = snapshot(&store)?;
+        {
+            let store = self.store.lock().map_err(|e| e.to_string())?;
+            self.snapshot = snapshot(&store)?;
+            self.saved_receipt_ids = saved_receipt_ids(&store)?.into_iter().collect();
+            self.has_restore_point = has_restore_point(&store)?;
+            self.cached_weekly_budget =
+                budget_view(&store, &self.reference_date, Period::Week, self.week_start);
+            self.cached_monthly_budget =
+                budget_view(&store, &self.reference_date, Period::Month, self.week_start);
+        }
         if !self.lot_id.is_empty() {
             if let Some(lot) = self.snapshot.lots.iter().find(|lot| lot.id == self.lot_id) {
                 self.zone = lot.zone.clone();
@@ -239,22 +364,18 @@ impl AppState {
                 self.lot_id.clear();
             }
         }
-        if let Ok(view) = budget_view(&store, &self.reference_date, Period::Week, self.week_start) {
+        self.pending_discard_lot = None;
+        self.pending_cook_recipe = None;
+        self.confirm_clear_shopping = false;
+        self.cached_meals =
+            suggest_meals(&self.snapshot, &self.recipes, &self.reference_date).unwrap_or_default();
+        if let Ok(view) = &self.cached_weekly_budget {
             self.weekly_budget = view.budget_cents.unwrap_or(0);
-            self.weekly_budget_text = format!(
-                "${}.{:02}",
-                self.weekly_budget / 100,
-                self.weekly_budget % 100
-            );
+            self.weekly_budget_text = view.budget_cents.map(ui::money).unwrap_or_default();
         }
-        if let Ok(view) = budget_view(&store, &self.reference_date, Period::Month, self.week_start)
-        {
+        if let Ok(view) = &self.cached_monthly_budget {
             self.monthly_budget = view.budget_cents.unwrap_or(0);
-            self.monthly_budget_text = format!(
-                "${}.{:02}",
-                self.monthly_budget / 100,
-                self.monthly_budget % 100
-            );
+            self.monthly_budget_text = view.budget_cents.map(ui::money).unwrap_or_default();
         }
         self.scene_dirty = true;
         Ok(())
@@ -378,7 +499,12 @@ impl AppState {
 
     pub fn dispatch(&mut self, action: AppAction) -> Result<(), String> {
         match action {
-            AppAction::Navigate(tab) => self.tab = tab,
+            AppAction::Navigate(tab) => {
+                self.tab = tab;
+                self.pending_discard_lot = None;
+                self.pending_cook_recipe = None;
+                self.confirm_clear_shopping = false;
+            }
             AppAction::SelectZone(zone) => {
                 if !["all", "fridge", "freezer", "pantry"].contains(&zone.as_str()) {
                     return Err("unknown kitchen zone".into());
@@ -386,6 +512,7 @@ impl AppState {
                 self.zone = zone;
                 self.tab = Tab::Kitchen;
                 self.lot_id.clear();
+                self.pending_discard_lot = None;
                 self.scene_dirty = true;
             }
             AppAction::SelectLot(id) => {
@@ -399,16 +526,37 @@ impl AppState {
                 self.expiry_text = lot.expiry_date.clone().unwrap_or_default();
                 self.lot_id = id;
                 self.quantity = "1".into();
+                self.pending_discard_lot = None;
                 self.tab = Tab::Kitchen;
                 self.scene_dirty = true;
             }
             AppAction::Inventory(action) => {
+                let verb = match &action {
+                    InventoryAction::Consume { .. } => "Stock consumption recorded.",
+                    InventoryAction::Discard { .. } => "Discarded stock logged.",
+                    InventoryAction::Move { .. } => "Item moved to new storage zone.",
+                    InventoryAction::SetExpiry {
+                        expiry_date: Some(_),
+                        ..
+                    } => "Expiry date updated.",
+                    InventoryAction::SetExpiry {
+                        expiry_date: None, ..
+                    } => "Expiry date cleared.",
+                };
                 {
                     let mut store = self.store.lock().map_err(|e| e.to_string())?;
                     record_inventory_action(&mut store, action)?;
                 }
                 self.refresh()?;
-                self.message = "Inventory updated.".into();
+                self.message = verb.into();
+            }
+            AppAction::RecategorizeLine { line_id, category } => {
+                {
+                    let mut store = self.store.lock().map_err(|e| e.to_string())?;
+                    recategorize_item(&mut store, &line_id, &category)?;
+                }
+                self.refresh()?;
+                self.message = "Category updated and recorded in the audit trail.".into();
             }
             AppAction::CookRecipe(recipe) => {
                 {
@@ -447,6 +595,20 @@ impl AppState {
                     )
                 };
             }
+            AppAction::AddManualShopping {
+                name,
+                quantity,
+                unit,
+            } => {
+                {
+                    let mut store = self.store.lock().map_err(|e| e.to_string())?;
+                    add_manual_shopping_item(&mut store, &name, &quantity, &unit)?;
+                }
+                self.refresh()?;
+                self.manual_shop_name.clear();
+                self.manual_shop_qty = "1".into();
+                self.message = format!("Added {} to your local shopping list.", name.trim());
+            }
             AppAction::RemoveShopping { name, unit } => {
                 {
                     let mut store = self.store.lock().map_err(|e| e.to_string())?;
@@ -455,12 +617,31 @@ impl AppState {
                 self.refresh()?;
                 self.message = "Shopping item removed.".into();
             }
+            AppAction::ClearShopping => {
+                {
+                    let mut store = self.store.lock().map_err(|e| e.to_string())?;
+                    clear_shopping_list(&mut store)?;
+                }
+                self.refresh()?;
+                self.message = "Shopping list cleared.".into();
+            }
             AppAction::ParseReceipt => {
                 // Typing/pasting raw text supersedes any prior scanned photo preview.
                 self.receipt_preview = None;
                 self.receipt_texture = None;
                 self.set_draft_from_text(self.raw_text.clone())?;
                 self.message = "Review every field, including the date and uncertain lines.".into();
+            }
+            AppAction::LoadSampleReceipt => {
+                self.receipt_preview = None;
+                self.receipt_texture = None;
+                let sample = include_str!("../../core/tests/fixtures/receipts/R001-purchase.txt")
+                    .to_string();
+                self.set_draft_from_text(sample)?;
+                self.tab = Tab::Receipt;
+                self.message =
+                    "Sample receipt loaded as a draft. Tick each line after reviewing before saving."
+                        .into();
             }
             AppAction::StartOcr(bytes) => {
                 if self.ocr_task.is_some() {
@@ -508,11 +689,43 @@ impl AppState {
                 }?;
                 self.refresh()?;
                 self.clear_receipt();
-                self.message = format!("Receipt: {outcome:?}");
+                self.message = match outcome {
+                    ConfirmOutcome::Accepted => "Receipt saved and confirmed stock updated.".into(),
+                    ConfirmOutcome::Duplicate => {
+                        "Duplicate receipt detected — already saved with no changes.".into()
+                    }
+                    ConfirmOutcome::Corrected => {
+                        "Saved receipt updated and audit trail recorded.".into()
+                    }
+                };
             }
             AppAction::CancelReceipt => {
                 self.clear_receipt();
                 self.message = "Temporary receipt review and OCR cleared.".into();
+            }
+            AppAction::SetBudget { period, cents } => {
+                {
+                    let mut store = self.store.lock().map_err(|e| e.to_string())?;
+                    set_budget(&mut store, period, cents)?;
+                }
+                self.refresh()?;
+                let label = match period {
+                    Period::Week => "Weekly",
+                    Period::Month => "Monthly",
+                };
+                self.message = match cents {
+                    Some(_) => format!("{label} budget saved locally."),
+                    None => format!("{label} budget target cleared."),
+                };
+            }
+            AppAction::SetWeekStart(day) => {
+                {
+                    let mut store = self.store.lock().map_err(|e| e.to_string())?;
+                    set_week_start(&mut store, day)?;
+                }
+                self.week_start = day;
+                self.recompute_derived_views();
+                self.message = "Budget week start saved.".into();
             }
             AppAction::PreviewBackup(bytes) => {
                 let preview = {
@@ -535,7 +748,12 @@ impl AppState {
                 self.refresh()?;
                 self.backup_bytes = None;
                 self.backup_preview = None;
-                self.message = format!("Backup: {result:?}");
+                self.message = match result {
+                    ApplyOutcome::Imported => "Backup imported successfully.".into(),
+                    ApplyOutcome::Duplicate => {
+                        "Backup already matches your current local data.".into()
+                    }
+                };
             }
             AppAction::SetTheme(pref) => {
                 {
@@ -546,13 +764,33 @@ impl AppState {
                 self.update_theme();
                 self.message = format!("Theme set to {}.", pref.label());
             }
+            AppAction::SetReduceMotion(enabled) => {
+                {
+                    let mut store = self.store.lock().map_err(|e| e.to_string())?;
+                    set_reduce_motion(&mut store, enabled)?;
+                }
+                self.reduce_motion = enabled;
+                self.message = if enabled {
+                    "Reduced motion enabled for 3D transitions.".into()
+                } else {
+                    "Smooth 3D motion restored.".into()
+                };
+            }
+            AppAction::SetUiScale(scale) => {
+                {
+                    let mut store = self.store.lock().map_err(|e| e.to_string())?;
+                    set_ui_scale(&mut store, scale)?;
+                }
+                self.ui_scale = scale;
+                self.message = format!("Interface scale set to {:.0}%.", scale * 100.0);
+            }
             AppAction::UndoBackup => {
                 {
                     let mut store = self.store.lock().map_err(|e| e.to_string())?;
                     restore_last_import(&mut store)?;
                 }
                 self.refresh()?;
-                self.message = "Replacement undone.".into();
+                self.message = "Previous data restored from local snapshot.".into();
             }
         }
         Ok(())
@@ -714,6 +952,10 @@ fn main() {
             .dispatch(AppAction::Navigate(Tab::Receipt))
             .expect("show receipt");
         state.message = "SYNTHETIC TEST DATA — review only; no inventory write".into();
+    } else if demo.as_deref() == Some("empty") {
+        state.message.clear();
+    } else if demo.as_deref() == Some("recovery") {
+        state.message = "Your saved kitchen could not be read (file is not a database), so a fresh one was started. The old file was kept, not deleted, as inventory.unreadable-20261004-091500.sqlite in the HungerStrike data folder.".into();
     } else if demo.as_deref() == Some("unknowns") {
         seed_unknown_visual_capture(&mut state).expect("seed synthetic unknown-item capture");
     } else if matches!(
@@ -727,6 +969,7 @@ fn main() {
                 | "meals"
                 | "spending"
                 | "about"
+                | "shortcuts"
                 | "plan-next"
                 | "plan-added"
                 | "cooked"
@@ -832,6 +1075,7 @@ fn main() {
         }
         state.message = "SYNTHETIC TEST DATA — application-rendered verification capture".into();
         state.show_about = demo.as_deref() == Some("about");
+        state.show_shortcuts = demo.as_deref() == Some("shortcuts");
         if matches!(demo.as_deref(), Some("plan-next" | "plan-added")) {
             state.meal_filter = MealFilter::PlanNext;
             state.selected_recipe_id = if demo.as_deref() == Some("plan-added") {
@@ -1401,7 +1645,10 @@ mod tests {
         state
             .dispatch(AppAction::Commit(ReceiptCommit::New))
             .unwrap();
-        assert_eq!(state.message, "Receipt: Duplicate");
+        assert_eq!(
+            state.message,
+            "Duplicate receipt detected — already saved with no changes."
+        );
         assert_eq!(
             (state.snapshot.receipt_count, state.snapshot.cash_flow_cents),
             (1, 1542)

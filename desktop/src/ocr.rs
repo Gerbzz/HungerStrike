@@ -350,20 +350,9 @@ pub fn extract_scan_with_cancel(
     extract_scan_with_timeout(bytes, cancelled, OCR_TIMEOUT)
 }
 
-/// Read receipt text from a local PNG/JPEG. Cancellation and the timeout are
-/// checked between decoding, detection and each small batch of recognised
-/// lines, so a cancelled job stops promptly and never produces a draft.
-#[allow(dead_code)]
-pub fn extract_local_image_with_cancel(
-    bytes: &[u8],
-    cancelled: &AtomicBool,
-) -> Result<String, OcrError> {
-    extract_scan_with_cancel(bytes, cancelled).map(|output| output.text)
-}
-
 #[cfg(test)]
 pub fn extract_local_image(bytes: &[u8]) -> Result<String, OcrError> {
-    extract_local_image_with_cancel(bytes, &AtomicBool::new(false))
+    extract_scan_with_cancel(bytes, &AtomicBool::new(false)).map(|output| output.text)
 }
 
 #[cfg(test)]
@@ -406,7 +395,7 @@ mod tests {
     fn cancellation_before_start_produces_no_text() {
         let cancelled = AtomicBool::new(true);
         assert_eq!(
-            extract_local_image_with_cancel(CLEAN, &cancelled),
+            extract_scan_with_cancel(CLEAN, &cancelled).map(|o| o.text),
             Err(OcrError::Cancelled)
         );
     }

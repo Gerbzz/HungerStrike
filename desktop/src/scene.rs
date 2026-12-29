@@ -95,25 +95,26 @@ fn material(
 
 fn palette(materials: &mut Assets<StandardMaterial>) -> Palette {
     Palette {
-        floor: material(materials, (0.80, 0.79, 0.75), 0.0, 0.88, 1.0),
-        wall: material(materials, (0.87, 0.89, 0.88), 0.0, 0.95, 1.0),
-        tile: material(materials, (0.74, 0.81, 0.81), 0.0, 0.62, 1.0),
-        enamel: material(materials, (0.86, 0.91, 0.90), 0.14, 0.34, 1.0),
-        liner: material(materials, (0.88, 0.93, 0.91), 0.0, 0.55, 1.0),
-        enamel_shade: material(materials, (0.63, 0.74, 0.74), 0.12, 0.40, 1.0),
-        gasket: material(materials, (0.19, 0.30, 0.31), 0.0, 0.80, 1.0),
-        metal: material(materials, (0.68, 0.73, 0.78), 0.82, 0.24, 1.0),
-        dark_metal: material(materials, (0.24, 0.29, 0.34), 0.70, 0.38, 1.0),
-        glass: material(materials, (0.82, 0.91, 0.89), 0.0, 0.18, 0.22),
-        ghost_shell: material(materials, (0.82, 0.91, 0.90), 0.14, 0.34, 0.30),
-        plastic: material(materials, (0.88, 0.96, 0.94), 0.0, 0.25, 0.58),
-        shadow: material(materials, (0.12, 0.15, 0.19), 0.0, 1.0, 0.20),
-        shadow_soft: material(materials, (0.14, 0.17, 0.21), 0.0, 1.0, 0.06),
-        wood: material(materials, (0.58, 0.41, 0.27), 0.0, 0.65, 1.0),
-        wood_edge: material(materials, (0.37, 0.25, 0.17), 0.0, 0.70, 1.0),
-        counter: material(materials, (0.90, 0.87, 0.79), 0.0, 0.30, 1.0),
+        floor: material(materials, (0.83, 0.80, 0.75), 0.0, 0.86, 1.0),
+        wall: material(materials, (0.91, 0.89, 0.85), 0.0, 0.94, 1.0),
+        tile: material(materials, (0.82, 0.79, 0.74), 0.0, 0.56, 1.0),
+        // Warm brushed alabaster/ceramic enamel (switches with theme in apply_scene_theme).
+        enamel: material(materials, (0.92, 0.90, 0.86), 0.16, 0.30, 1.0),
+        liner: material(materials, (0.91, 0.90, 0.87), 0.0, 0.52, 1.0),
+        enamel_shade: material(materials, (0.76, 0.73, 0.69), 0.16, 0.36, 1.0),
+        gasket: material(materials, (0.20, 0.19, 0.18), 0.0, 0.82, 1.0),
+        metal: material(materials, (0.74, 0.72, 0.69), 0.84, 0.22, 1.0),
+        dark_metal: material(materials, (0.24, 0.22, 0.20), 0.72, 0.36, 1.0),
+        glass: material(materials, (0.88, 0.91, 0.90), 0.0, 0.16, 0.22),
+        ghost_shell: material(materials, (0.86, 0.84, 0.80), 0.14, 0.32, 0.28),
+        plastic: material(materials, (0.92, 0.93, 0.91), 0.0, 0.24, 0.56),
+        shadow: material(materials, (0.10, 0.09, 0.08), 0.0, 1.0, 0.22),
+        shadow_soft: material(materials, (0.12, 0.11, 0.10), 0.0, 1.0, 0.08),
+        wood: material(materials, (0.52, 0.36, 0.23), 0.0, 0.62, 1.0),
+        wood_edge: material(materials, (0.33, 0.22, 0.14), 0.0, 0.68, 1.0),
+        counter: material(materials, (0.90, 0.86, 0.79), 0.0, 0.28, 1.0),
         // Strike-orange selection ring by default; switches dynamically with theme.
-        focus: material(materials, (0.976, 0.451, 0.086), 0.22, 0.30, 1.0),
+        focus: material(materials, (0.976, 0.451, 0.086), 0.24, 0.28, 1.0),
         banana: material(materials, (0.96, 0.73, 0.25), 0.0, 0.73, 1.0),
         leaf: material(materials, (0.21, 0.52, 0.30), 0.0, 0.84, 1.0),
         milk: material(materials, (0.94, 0.94, 0.85), 0.0, 0.54, 1.0),
@@ -370,41 +371,45 @@ pub fn setup(
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let p = palette(&mut materials);
-    commands.insert_resource(ClearColor(Color::srgb(0.067, 0.075, 0.094)));
+    commands.insert_resource(ClearColor(Color::srgb(0.071, 0.067, 0.063)));
     commands.spawn((
         Camera3d::default(),
         Transform::from_xyz(4.2, 4.1, 9.2).looking_at(Vec3::new(0.0, 1.5, -0.6), Vec3::Y),
     ));
     commands.spawn((
         DirectionalLight {
-            illuminance: 3_600.0,
-            shadows_enabled: false,
+            illuminance: 3_800.0,
+            color: Color::srgb(1.0, 0.97, 0.93),
+            shadows_enabled: true,
+            shadow_depth_bias: 0.03,
+            shadow_normal_bias: 1.2,
             ..default()
         },
-        Transform::from_xyz(-4.0, 8.0, 7.0).looking_at(Vec3::ZERO, Vec3::Y),
+        Transform::from_xyz(-3.8, 7.6, 6.8).looking_at(Vec3::new(0.2, 1.2, -0.6), Vec3::Y),
     ));
     commands.spawn((
         PointLight {
-            intensity: 410_000.0,
+            intensity: 390_000.0,
             range: 18.0,
+            color: Color::srgb(1.0, 0.95, 0.89),
             shadows_enabled: false,
             ..default()
         },
-        Transform::from_xyz(1.5, 5.5, 4.5),
+        Transform::from_xyz(1.8, 5.2, 4.4),
     ));
     commands.spawn((
         PointLight {
-            intensity: 115_000.0,
-            range: 4.2,
-            color: Color::srgb(1.0, 0.95, 0.88),
+            intensity: 135_000.0,
+            range: 4.5,
+            color: Color::srgb(1.0, 0.96, 0.88),
             shadows_enabled: false,
             ..default()
         },
-        Transform::from_xyz(FRIDGE_X, 2.5, -0.6),
+        Transform::from_xyz(FRIDGE_X, 2.35, -0.55),
     ));
     commands.insert_resource(GlobalAmbientLight {
-        color: Color::srgb(0.76, 0.82, 0.94),
-        brightness: 60.0,
+        color: Color::srgb(0.94, 0.90, 0.85),
+        brightness: 64.0,
         ..default()
     });
 
@@ -1092,7 +1097,11 @@ pub fn camera_controls(
         state.camera_distance = (state.camera_distance - wheel_lines * 0.65).clamp(5.4, 15.0);
     }
 
-    if !state.egui_wants_keyboard {
+    if state.tab == Tab::Kitchen
+        && !state.egui_wants_keyboard
+        && !state.show_about
+        && !state.show_shortcuts
+    {
         let amount = time.delta_secs() * 1.5;
         if keys.pressed(KeyCode::ArrowLeft) {
             state.camera_yaw = (state.camera_yaw - amount).clamp(-1.45, 1.45);
@@ -1124,7 +1133,11 @@ pub fn camera_controls(
     let yaw = state.camera_yaw;
     let pitch = state.camera_pitch;
     let desired = focus + Vec3::new(yaw.sin() * distance, distance * pitch, yaw.cos() * distance);
-    let easing = 1.0 - (-time.delta_secs() * 4.5).exp();
+    let easing = if state.reduce_motion {
+        1.0
+    } else {
+        1.0 - (-time.delta_secs() * 4.5).exp()
+    };
     camera.translation = camera.translation.lerp(desired, easing);
     let wanted = (focus - camera.translation).normalize_or_zero();
     if wanted.length_squared() > 0.0 {
@@ -1132,6 +1145,64 @@ pub fn camera_controls(
             .looking_at(focus, Vec3::Y)
             .rotation;
         camera.rotation = camera.rotation.slerp(target_rotation, easing.max(0.02));
+    }
+}
+
+/// Compute a strictly bounded, non-overlapping 3D shelf slot for `index` inside `zone`.
+///
+/// Uses front and back shelf rows so overflowing lots never float into another
+/// compartment or stack at identical coordinates.
+pub(crate) fn lot_slot_position(zone: &str, index: usize) -> Option<Vec3> {
+    match zone {
+        "fridge" => {
+            // 3 shelves (Y = 1.13, 1.75, 2.25) x 3 columns x 2 depth rows = 18 unique slots.
+            const SHELF_YS: [f32; 3] = [1.13, 1.75, 2.25];
+            const ROW_ZS: [f32; 2] = [-0.42, -0.96];
+            if index >= SHELF_YS.len() * 3 * ROW_ZS.len() {
+                return None;
+            }
+            let row = index / (SHELF_YS.len() * 3);
+            let within_row = index % (SHELF_YS.len() * 3);
+            let shelf = within_row / 3;
+            let col = within_row % 3;
+            Some(Vec3::new(
+                FRIDGE_X + col as f32 * 0.56 - 0.56,
+                SHELF_YS[shelf],
+                ROW_ZS[row],
+            ))
+        }
+        "freezer" => {
+            // 1 freezer shelf (Y = 2.84) x 3 columns x 2 depth rows = 6 unique slots.
+            const ROW_ZS: [f32; 2] = [-0.48, -0.96];
+            if index >= 3 * ROW_ZS.len() {
+                return None;
+            }
+            let row = index / 3;
+            let col = index % 3;
+            Some(Vec3::new(
+                FRIDGE_X - 0.54 + col as f32 * 0.54,
+                2.84,
+                ROW_ZS[row],
+            ))
+        }
+        "pantry" => {
+            // 4 shelves (Y = 0.94, 1.50, 2.06, 2.58) x 3 columns x 2 depth rows = 24 unique slots.
+            const SHELF_YS: [f32; 4] = [0.94, 1.50, 2.06, 2.58];
+            const ROW_ZS: [f32; 2] = [-0.46, -0.98];
+            if index >= SHELF_YS.len() * 3 * ROW_ZS.len() {
+                return None;
+            }
+            let row = index / (SHELF_YS.len() * 3);
+            let within_row = index % (SHELF_YS.len() * 3);
+            let shelf = within_row / 3;
+            let col = within_row % 3;
+            Some(Vec3::new(
+                PANTRY_X - 0.52 + col as f32 * 0.52,
+                SHELF_YS[shelf],
+                ROW_ZS[row],
+            ))
+        }
+        _ => None,
     }
 }
 
@@ -1175,21 +1246,10 @@ pub fn sync_visuals(
             .lots
             .iter()
             .filter(|lot| lot.zone == zone && lot.quantity != "0")
-            .take(18)
             .collect();
         for (index, lot) in lots.iter().enumerate() {
-            let at = match zone {
-                "fridge" => Vec3::new(
-                    FRIDGE_X + (index % 3) as f32 * 0.62 - 0.62,
-                    1.13 + (index / 3) as f32 * 0.61,
-                    -0.46,
-                ),
-                "freezer" => Vec3::new(FRIDGE_X - 0.55 + (index % 3) as f32 * 0.55, 2.79, -0.72),
-                _ => Vec3::new(
-                    PANTRY_X - 0.40 + (index % 2) as f32 * 0.80,
-                    0.92 + (index / 2) as f32 * 0.56,
-                    -0.75,
-                ),
+            let Some(at) = lot_slot_position(zone, index) else {
+                break;
             };
             food::spawn_lot(
                 &mut commands,
@@ -1206,8 +1266,16 @@ pub fn sync_visuals(
     state.scene_dirty = false;
 }
 
-pub fn animate_visuals(time: Res<Time>, mut doors: Query<(&mut ZoneDoor, &mut Transform)>) {
-    let easing = 1.0 - (-time.delta_secs() * 5.5).exp();
+pub fn animate_visuals(
+    time: Res<Time>,
+    state: Res<AppState>,
+    mut doors: Query<(&mut ZoneDoor, &mut Transform)>,
+) {
+    let easing = if state.reduce_motion {
+        1.0
+    } else {
+        1.0 - (-time.delta_secs() * 5.5).exp()
+    };
     for (mut door, mut transform) in &mut doors {
         door.progress += (door.target - door.progress) * easing;
         match door.movement {
@@ -1222,12 +1290,14 @@ pub fn animate_visuals(time: Res<Time>, mut doors: Query<(&mut ZoneDoor, &mut Tr
     }
 }
 
-/// Light (daylight) or PWDS Strike Dark-Studio room settings.
+/// Light (daylight stone-linen) or Warm Cast-Iron Dark-Studio room settings.
 struct RoomLook {
     clear: (f32, f32, f32),
     floor: (f32, f32, f32),
     wall: (f32, f32, f32),
     tile: (f32, f32, f32),
+    enamel: (f32, f32, f32),
+    enamel_shade: (f32, f32, f32),
     liner: (f32, f32, f32),
     counter: (f32, f32, f32),
     focus: (f32, f32, f32),
@@ -1237,31 +1307,35 @@ struct RoomLook {
 }
 
 const LIGHT_ROOM: RoomLook = RoomLook {
-    clear: (0.91, 0.93, 0.92),
-    floor: (0.80, 0.79, 0.75),
-    wall: (0.87, 0.89, 0.88),
-    tile: (0.74, 0.81, 0.81),
-    liner: (0.88, 0.93, 0.91),
-    counter: (0.90, 0.87, 0.79),
-    focus: (0.976, 0.451, 0.086),
-    ambient: (0.92, 0.96, 1.0),
-    ambient_brightness: 82.0,
-    key_illuminance: 4_200.0,
+    clear: (0.94, 0.92, 0.89),
+    floor: (0.83, 0.80, 0.75),
+    wall: (0.91, 0.89, 0.85),
+    tile: (0.82, 0.79, 0.74),
+    enamel: (0.93, 0.91, 0.87),
+    enamel_shade: (0.77, 0.74, 0.70),
+    liner: (0.92, 0.91, 0.88),
+    counter: (0.90, 0.86, 0.79),
+    focus: (0.76, 0.28, 0.06),
+    ambient: (1.0, 0.97, 0.93),
+    ambient_brightness: 88.0,
+    key_illuminance: 4_300.0,
 };
 
-/// PWDS Strike Dark-Studio kitchen: `#111318` slate backdrop with crisp
-/// architectural surfaces and a Strike-orange selection ring.
+/// Warm Culinary Dark-Studio kitchen: cast-iron umber backdrop `#121110` with
+/// brushed warm stone-titanium appliances, walnut cabinetry, and Strike orange highlight.
 const DARK_ROOM: RoomLook = RoomLook {
-    clear: (0.067, 0.075, 0.094),
-    floor: (0.18, 0.19, 0.23),
-    wall: (0.13, 0.15, 0.19),
-    tile: (0.16, 0.20, 0.25),
-    liner: (0.24, 0.28, 0.33),
-    counter: (0.50, 0.47, 0.43),
+    clear: (0.071, 0.067, 0.063),
+    floor: (0.19, 0.17, 0.16),
+    wall: (0.14, 0.13, 0.12),
+    tile: (0.21, 0.19, 0.17),
+    enamel: (0.76, 0.74, 0.70),
+    enamel_shade: (0.56, 0.54, 0.51),
+    liner: (0.30, 0.28, 0.26),
+    counter: (0.52, 0.48, 0.42),
     focus: (0.976, 0.451, 0.086),
-    ambient: (0.76, 0.82, 0.94),
-    ambient_brightness: 60.0,
-    key_illuminance: 3_600.0,
+    ambient: (0.95, 0.90, 0.84),
+    ambient_brightness: 66.0,
+    key_illuminance: 3_800.0,
 };
 
 fn room_look(dark: bool) -> &'static RoomLook {
@@ -1272,7 +1346,7 @@ fn room_look(dark: bool) -> &'static RoomLook {
     }
 }
 
-/// Re-colour the room, background, focus ring and lighting when the theme changes.
+/// Re-colour the room, background, appliance finishes, focus ring and lighting when the theme changes.
 pub fn apply_scene_theme(
     state: Res<AppState>,
     palette: Option<Res<Palette>>,
@@ -1299,6 +1373,8 @@ pub fn apply_scene_theme(
         (&palette.floor, look.floor),
         (&palette.wall, look.wall),
         (&palette.tile, look.tile),
+        (&palette.enamel, look.enamel),
+        (&palette.enamel_shade, look.enamel_shade),
         (&palette.liner, look.liner),
         (&palette.counter, look.counter),
         (&palette.focus, look.focus),
@@ -1315,22 +1391,49 @@ mod theme_tests {
     use super::*;
 
     #[test]
-    fn light_room_matches_the_original_scene_values() {
+    fn light_room_is_warm_daylight_stone_linen() {
         let look = room_look(false);
-        assert_eq!(look.clear, (0.91, 0.93, 0.92));
-        assert_eq!(look.floor, (0.80, 0.79, 0.75));
-        assert_eq!(look.ambient_brightness, 82.0);
-        assert_eq!(look.key_illuminance, 4_200.0);
+        assert!(look.clear.0 > 0.85 && look.clear.0 >= look.clear.2);
+        assert!(look.ambient_brightness >= 80.0);
+        assert!(look.key_illuminance >= 4_000.0);
     }
 
     #[test]
     fn dark_room_is_darker_than_the_appliances() {
         let look = room_look(true);
         let brightness = |(r, g, b): (f32, f32, f32)| (r + g + b) / 3.0;
-        // Appliance enamel is ~0.89; the room must stay well below it.
-        assert!(brightness(look.clear) < 0.15);
-        assert!(brightness(look.wall) < 0.89 / 2.0);
-        assert!(brightness(look.floor) < 0.89 / 2.0);
+        let enamel_luma = brightness(look.enamel);
+        assert!(brightness(look.clear) < 0.12);
+        assert!(brightness(look.wall) < enamel_luma / 2.0);
+        assert!(brightness(look.floor) < enamel_luma / 2.0);
+    }
+
+    #[test]
+    fn shelf_slots_are_strictly_bounded_and_unique_without_overflow() {
+        for (zone, capacity, min_y, max_y) in [
+            ("fridge", 18, 1.0, 2.38),
+            ("freezer", 6, 2.60, 3.05),
+            ("pantry", 24, 0.80, 2.72),
+        ] {
+            let mut seen = Vec::new();
+            for i in 0..capacity {
+                let pos = lot_slot_position(zone, i).expect("slot within capacity");
+                assert!(
+                    pos.y >= min_y && pos.y <= max_y,
+                    "{zone} slot {i} y={} out of [{min_y}, {max_y}]",
+                    pos.y
+                );
+                assert!(
+                    seen.iter().all(|p: &Vec3| p.distance(pos) > 0.30),
+                    "{zone} slot {i} overlaps previous slot at {pos:?}"
+                );
+                seen.push(pos);
+            }
+            assert!(
+                lot_slot_position(zone, capacity).is_none(),
+                "{zone} must not overflow past {capacity}"
+            );
+        }
     }
 }
 

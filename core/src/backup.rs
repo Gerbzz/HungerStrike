@@ -293,6 +293,10 @@ pub fn apply_import(
     }
 }
 
+pub fn has_restore_point(store: &Store) -> Result<bool, String> {
+    store.has_applicable_restore_point()
+}
+
 pub fn restore_last_import(store: &mut Store) -> Result<(), String> {
     let (id, raw, expected_current_sha256) = store
         .latest_restore_point()?

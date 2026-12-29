@@ -31,9 +31,18 @@ pub(crate) struct State {
     pub weekly_budget_cents: Option<i64>,
     #[serde(default)]
     pub monthly_budget_cents: Option<i64>,
-    /// Display theme setting: "light", "dark" or "system". Absent means light.
+    /// Display theme setting: "light", "dark" or "system". Absent means dark studio.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ui_theme: Option<String>,
+    /// Weekday budgets start on: 0 = Monday through 6 = Sunday.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub week_start: Option<u8>,
+    /// Reduce continuous 3D camera and door animation when true.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reduce_motion: Option<bool>,
+    /// UI zoom / text scaling factor (0.90 ..= 1.25).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ui_scale: Option<f32>,
     #[serde(default)]
     pub category_edits: Vec<CategoryEdit>,
     #[serde(default)]
@@ -58,6 +67,9 @@ impl Default for State {
             weekly_budget_cents: None,
             monthly_budget_cents: None,
             ui_theme: None,
+            week_start: None,
+            reduce_motion: None,
+            ui_scale: None,
             category_edits: Vec::new(),
             receipt_edits: Vec::new(),
         }
@@ -278,6 +290,14 @@ impl Store {
             Ok((id, point.previous_backup_json, point.applied_state_sha256))
         })
         .transpose()
+    }
+
+    pub(crate) fn has_applicable_restore_point(&self) -> Result<bool, String> {
+        let Some((_, _, expected_sha256)) = self.latest_restore_point()? else {
+            return Ok(false);
+        };
+        let current = self.load_payload()?;
+        Ok(format!("{:x}", Sha256::digest(current.as_bytes())) == expected_sha256)
     }
 
     pub(crate) fn apply_restore_point(

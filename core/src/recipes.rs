@@ -402,6 +402,52 @@ pub fn add_recipes_missing_to_shopping(
     Ok(shopping)
 }
 
+pub fn add_manual_shopping_item(
+    store: &mut Store,
+    name: &str,
+    quantity: &str,
+    unit: &str,
+) -> Result<Vec<ShoppingItem>, String> {
+    let name = name.trim();
+    let unit = unit.trim();
+    if name.is_empty() {
+        return Err("enter an item name".into());
+    }
+    if unit.is_empty() {
+        return Err("enter a unit (for example each, lb, or oz)".into());
+    }
+    let parsed_qty = decimal(quantity.trim())?;
+    if parsed_qty <= Decimal::ZERO {
+        return Err("quantity must be positive".into());
+    }
+    let name_key = canonical_name(name);
+    let (unit_kind, unit_factor) = unit_scale(unit);
+    let mut state = store.load()?;
+    if let Some(existing) = state.shopping.iter_mut().find(|item| {
+        canonical_name(&item.name) == name_key && unit_scale(&item.unit).0 == unit_kind
+    }) {
+        let (_, existing_factor) = unit_scale(&existing.unit);
+        let existing_qty = decimal(&existing.quantity)?;
+        let added = parsed_qty * unit_factor / existing_factor;
+        existing.quantity = (existing_qty + added).normalize().to_string();
+    } else {
+        state.shopping.push(ShoppingItem {
+            name: name.to_string(),
+            quantity: parsed_qty.normalize().to_string(),
+            unit: unit.to_string(),
+        });
+    }
+    let shopping = state.shopping.clone();
+    store.save(&state)?;
+    Ok(shopping)
+}
+
+pub fn clear_shopping_list(store: &mut Store) -> Result<(), String> {
+    let mut state = store.load()?;
+    state.shopping.clear();
+    store.save(&state)
+}
+
 pub fn remove_shopping_item(store: &mut Store, name: &str, unit: &str) -> Result<(), String> {
     let mut state = store.load()?;
     let before = state.shopping.len();

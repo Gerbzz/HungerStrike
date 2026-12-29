@@ -1,9 +1,11 @@
-use bevy_egui::egui::{self, Color32, RichText};
-use hungerstrike_core::{estimate_expiry, recategorize_item, InventoryAction, LotView};
+use bevy_egui::egui::{self, Color32, RichText, Stroke};
+use hungerstrike_core::{estimate_expiry, InventoryAction, LotView};
 
 use super::{
-    days_until_expiry, expiry_before_planning_date, expiry_label, kv_row, money, pill_badge,
-    primary_cta, secondary_button, section_eyebrow, status_banner, studio_card, subtle_card,
+    bold_text, category_label, category_picker, danger_button, days_until_expiry,
+    expiry_before_planning_date, expiry_label, hairline_divider, icon_text_button, icons,
+    inset_strip, kv_row, money, mono_num, page_heading, pill_badge, primary_cta, secondary_button,
+    section_heading, semibold_text, status_banner, studio_card, studio_thin_bar,
 };
 use crate::{theme, AppAction, AppState, Tab};
 
@@ -19,6 +21,9 @@ pub(super) fn visible_lots(state: &AppState) -> Vec<LotView> {
                 && (query.is_empty()
                     || lot.name.to_ascii_lowercase().contains(&query)
                     || lot.category.to_ascii_lowercase().contains(&query)
+                    || category_label(&lot.category)
+                        .to_ascii_lowercase()
+                        .contains(&query)
                     || lot.zone.to_ascii_lowercase().contains(&query))
         })
         .cloned()
@@ -48,15 +53,20 @@ pub(super) fn cycle_visible_lot(state: &mut AppState, delta: i32) {
 }
 
 pub(super) fn draw_workspace(ctx: &egui::Context, state: &mut AppState) {
+    let win_w = ctx.content_rect().width();
+    let compact_win = win_w < 1200.0;
+    let left_default = if compact_win { 248.0 } else { 312.0 };
+    let right_default = if compact_win { 252.0 } else { 306.0 };
+
     egui::SidePanel::left("storage_rail")
         .resizable(true)
-        .default_width(324.0)
-        .width_range(260.0..=440.0)
+        .default_width(left_default)
+        .width_range(224.0..=420.0)
         .frame(
             egui::Frame::default()
                 .fill(theme::panel())
-                .stroke(egui::Stroke::new(1.0_f32, theme::border()))
-                .inner_margin(egui::Margin::same(14)),
+                .stroke(Stroke::new(1.0_f32, theme::border()))
+                .inner_margin(egui::Margin::same(12)),
         )
         .show(ctx, |ui| {
             if !state.message.is_empty() {
@@ -72,13 +82,13 @@ pub(super) fn draw_workspace(ctx: &egui::Context, state: &mut AppState) {
 
     egui::SidePanel::right("lot_details")
         .resizable(true)
-        .default_width(316.0)
-        .width_range(260.0..=430.0)
+        .default_width(right_default)
+        .width_range(232.0..=410.0)
         .frame(
             egui::Frame::default()
                 .fill(theme::panel())
-                .stroke(egui::Stroke::new(1.0_f32, theme::border()))
-                .inner_margin(egui::Margin::same(14)),
+                .stroke(Stroke::new(1.0_f32, theme::border()))
+                .inner_margin(egui::Margin::same(12)),
         )
         .show(ctx, |ui| {
             egui::ScrollArea::vertical()
@@ -91,108 +101,163 @@ pub(super) fn draw_workspace(ctx: &egui::Context, state: &mut AppState) {
     egui::TopBottomPanel::bottom("scene_studio_toolbar")
         .frame(
             egui::Frame::default()
-                .fill(theme::panel())
-                .stroke(egui::Stroke::new(1.0_f32, theme::border()))
+                .fill(theme::chrome())
+                .stroke(Stroke::new(1.0_f32, theme::border()))
                 .inner_margin(egui::Margin::symmetric(14, 6)),
         )
         .show(ctx, |ui| {
-            ui.horizontal_wrapped(|ui| {
+            let bar_w = ui.available_width();
+            let show_hint = bar_w >= 640.0;
+            let show_pill = bar_w >= 460.0;
+            ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
-                pill_badge(
-                    ui,
-                    "3D VIEWPORT",
-                    theme::accent_bright(),
-                    theme::accent_soft(),
-                );
-                ui.label(
-                    RichText::new("Drag to orbit · Scroll to zoom · Click appliance door or item")
-                        .size(12.0)
+                if show_pill {
+                    pill_badge(
+                        ui,
+                        "3D VIEWPORT",
+                        theme::accent_bright(),
+                        theme::accent_soft(),
+                    );
+                }
+                if show_hint {
+                    ui.label(
+                        RichText::new(if bar_w < 790.0 {
+                            "Drag orbit · Scroll zoom · Click item"
+                        } else {
+                            "Drag to orbit · Scroll to zoom · Click appliance door or item"
+                        })
+                        .size(theme::TYPE_META)
                         .color(theme::muted()),
-                );
-                ui.separator();
-                if secondary_button(ui, true, "⟲ Orbit L").clicked() {
-                    state.camera_yaw = (state.camera_yaw - 0.32).clamp(-1.45, 1.45);
+                    );
                 }
-                if secondary_button(ui, true, "⟳ Orbit R").clicked() {
-                    state.camera_yaw = (state.camera_yaw + 0.32).clamp(-1.45, 1.45);
-                }
-                if secondary_button(ui, true, "Zoom +").clicked() {
-                    state.camera_distance = (state.camera_distance - 0.9).max(5.4);
-                }
-                if secondary_button(ui, true, "Zoom −").clicked() {
-                    state.camera_distance = (state.camera_distance + 0.9).min(15.0);
-                }
-                if secondary_button(ui, true, "Reset [R]")
-                    .on_hover_text("Reset 3D camera yaw, pitch, and zoom")
-                    .clicked()
-                {
-                    state.reset_camera();
-                }
+
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(ui.available_width(), 28.0),
+                        egui::Layout::right_to_left(egui::Align::Center),
+                        |ui| {
+                            ui.spacing_mut().item_spacing.x = 5.0;
+                            if icon_text_button(ui, true, icons::Icon::ResetView, "Reset")
+                                .on_hover_text("Reset 3D camera yaw, pitch, and zoom [R]")
+                                .clicked()
+                            {
+                                state.reset_camera();
+                            }
+                            if icon_text_button(ui, true, icons::Icon::ZoomOut, "Out")
+                                .on_hover_text("Zoom out [Down Arrow]")
+                                .clicked()
+                            {
+                                state.camera_distance = (state.camera_distance + 0.9).min(15.0);
+                            }
+                            if icon_text_button(ui, true, icons::Icon::ZoomIn, "In")
+                                .on_hover_text("Zoom in [Up Arrow]")
+                                .clicked()
+                            {
+                                state.camera_distance = (state.camera_distance - 0.9).max(5.4);
+                            }
+                            if icon_text_button(ui, true, icons::Icon::OrbitRight, "Orbit R")
+                                .on_hover_text("Orbit kitchen right [Right Arrow]")
+                                .clicked()
+                            {
+                                state.camera_yaw = (state.camera_yaw + 0.32).clamp(-1.45, 1.45);
+                            }
+                            if icon_text_button(ui, true, icons::Icon::OrbitLeft, "Orbit L")
+                                .on_hover_text("Orbit kitchen left [Left Arrow]")
+                                .clicked()
+                            {
+                                state.camera_yaw = (state.camera_yaw - 0.32).clamp(-1.45, 1.45);
+                            }
+                        },
+                    );
+                });
             });
         });
 
-    // Floating 3D Viewport HUD card bounded strictly inside the central 3D viewport rectangle.
+    // Floating 3D Viewport HUD strictly clipped and bounded inside the central 3D viewport.
     let viewport_rect = ctx.available_rect();
-    let max_hud_width = (viewport_rect.width() - 28.0).max(160.0);
-    egui::Area::new("scene_caption".into())
-        .fixed_pos(viewport_rect.min + egui::vec2(14.0, 12.0))
-        .show(ctx, |ui| {
-            egui::Frame::default()
-                .fill(theme::hud_backdrop())
-                .stroke(egui::Stroke::new(1.0_f32, theme::border()))
-                .corner_radius(9)
-                .inner_margin(egui::Margin::symmetric(14, 10))
-                .show(ui, |ui| {
-                    ui.set_max_width(max_hud_width);
-                    section_eyebrow(ui, "KITCHEN  /  3D STORAGE VIEW");
-                    ui.label(
-                        RichText::new(match state.zone.as_str() {
-                            "fridge" => "Refrigerator",
-                            "freezer" => "Freezer Drawer",
-                            "pantry" => "Pantry Cabinet",
-                            _ => "All Storage Zones",
-                        })
-                        .size(18.0)
-                        .strong()
-                        .color(theme::text()),
-                    );
-                    ui.label(
-                        RichText::new("Illustrative 3D proxies · exact quantities in stock rail")
-                            .size(11.5)
-                            .color(theme::muted()),
-                    );
-                    if let Some(lot) = state.snapshot.lots.iter().find(|lot| {
-                        lot.id == state.lot_id && (state.zone == "all" || lot.zone == state.zone)
-                    }) {
-                        ui.separator();
-                        ui.horizontal(|ui| {
-                            pill_badge(
-                                ui,
-                                "SELECTED",
-                                theme::accent_bright(),
-                                theme::accent_soft(),
+    if viewport_rect.width() >= 180.0 && viewport_rect.height() >= 120.0 {
+        let max_hud_width = (viewport_rect.width() - 28.0).clamp(150.0, 310.0);
+        let show_caption = viewport_rect.width() >= 340.0;
+        egui::Area::new("scene_caption".into())
+            .fixed_pos(viewport_rect.min + egui::vec2(14.0, 12.0))
+            .constrain_to(viewport_rect.shrink(6.0))
+            .show(ctx, |ui| {
+                ui.set_clip_rect(viewport_rect);
+                egui::Frame::default()
+                    .fill(theme::hud_backdrop())
+                    .stroke(Stroke::new(1.0_f32, theme::border()))
+                    .shadow(theme::modal_shadow())
+                    .corner_radius(9)
+                    .inner_margin(egui::Margin::symmetric(12, 9))
+                    .show(ui, |ui| {
+                        ui.set_max_width(max_hud_width);
+                        ui.spacing_mut().item_spacing.y = 3.0;
+                        ui.add(
+                            egui::Label::new(semibold_text(
+                                match state.zone.as_str() {
+                                    "fridge" => "Refrigerator",
+                                    "freezer" => "Freezer drawer",
+                                    "pantry" => "Pantry cabinet",
+                                    _ => "All storage zones",
+                                },
+                                theme::TYPE_TITLE,
+                                theme::text(),
+                            ))
+                            .wrap(),
+                        );
+                        if show_caption {
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(
+                                        "Illustrative 3D proxies · exact counts in stock rail",
+                                    )
+                                    .size(theme::TYPE_META)
+                                    .color(theme::muted()),
+                                )
+                                .wrap(),
                             );
-                            ui.label(
-                                RichText::new(format!(
-                                    "{} · {} {}",
-                                    lot.name, lot.quantity, lot.unit
-                                ))
-                                .size(13.0)
-                                .strong()
-                                .color(theme::text()),
-                            );
-                        });
-                    }
-                });
-        });
+                        }
+                        if let Some(lot) = state.snapshot.lots.iter().find(|lot| {
+                            lot.id == state.lot_id
+                                && (state.zone == "all" || lot.zone == state.zone)
+                        }) {
+                            hairline_divider(ui);
+                            ui.horizontal_wrapped(|ui| {
+                                pill_badge(
+                                    ui,
+                                    "SELECTED",
+                                    theme::accent_bright(),
+                                    theme::accent_soft(),
+                                );
+                                ui.label(semibold_text(&lot.name, theme::TYPE_BODY, theme::text()));
+                                ui.label(mono_num(
+                                    format!("{} {}", lot.quantity, lot.unit),
+                                    theme::TYPE_META,
+                                    theme::muted(),
+                                ));
+                            });
+                        }
+                    });
+            });
+    }
 }
 
 fn draw_inventory_rail(ui: &mut egui::Ui, state: &mut AppState) {
-    section_eyebrow(ui, "INVENTORY  /  CONFIRMED STOCK");
     ui.horizontal(|ui| {
-        ui.heading("Your kitchen");
+        page_heading(ui, "Kitchen");
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            pill_badge(ui, &state.reference_date, theme::muted(), theme::surface());
+            egui::Frame::default()
+                .fill(theme::surface())
+                .stroke(Stroke::new(1.0_f32, theme::border_subtle()))
+                .corner_radius(5)
+                .inner_margin(egui::Margin::symmetric(7, 3))
+                .show(ui, |ui| {
+                    ui.label(mono_num(
+                        &state.reference_date,
+                        theme::TYPE_MICRO,
+                        theme::muted(),
+                    ));
+                });
         });
     });
 
@@ -217,53 +282,46 @@ fn draw_inventory_rail(ui: &mut egui::Ui, state: &mut AppState) {
         })
         .count();
 
-    ui.add_space(4.0);
-    ui.columns(3, |cols| {
-        for (idx, (label, val, color)) in [
-            ("LOTS", stocked_count.to_string(), theme::text()),
-            (
-                "USE SOON",
-                soon_count.to_string(),
-                if soon_count > 0 {
-                    theme::warn()
-                } else {
-                    theme::success()
-                },
-            ),
-            (
-                "VALUE",
-                money(state.snapshot.remaining_food_cost_cents),
-                theme::accent(),
-            ),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            egui::Frame::default()
-                .fill(theme::surface())
-                .stroke(egui::Stroke::new(1.0_f32, theme::border()))
-                .corner_radius(8)
-                .inner_margin(egui::Margin::symmetric(8, 7))
-                .show(&mut cols[idx], |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.label(RichText::new(val).size(16.5).strong().color(color));
-                    ui.label(
+    // Unified compact stock summary bar (replaces 3 boxed KPI mini-cards).
+    ui.add_space(6.0);
+    egui::Frame::default()
+        .fill(theme::surface())
+        .stroke(Stroke::new(1.0_f32, theme::border()))
+        .corner_radius(8)
+        .inner_margin(egui::Margin::symmetric(10, 8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.columns(3, |cols| {
+                let metrics = [
+                    ("Lots", stocked_count.to_string(), theme::text()),
+                    (
+                        "Use soon",
+                        soon_count.to_string(),
+                        if soon_count > 0 {
+                            theme::warn()
+                        } else {
+                            theme::success()
+                        },
+                    ),
+                    (
+                        "Value",
+                        money(state.snapshot.remaining_food_cost_cents),
+                        theme::accent_bright(),
+                    ),
+                ];
+                for (idx, (label, val, color)) in metrics.into_iter().enumerate() {
+                    cols[idx].spacing_mut().item_spacing.y = 1.0;
+                    cols[idx].label(mono_num(val, theme::TYPE_TITLE, color));
+                    cols[idx].label(
                         RichText::new(label)
-                            .size(10.0)
-                            .strong()
+                            .size(theme::TYPE_MICRO)
                             .color(theme::muted()),
                     );
-                });
-        }
-    });
+                }
+            });
+        });
 
-    ui.add_space(8.0);
-    ui.label(
-        RichText::new("STORAGE ZONE")
-            .size(10.5)
-            .strong()
-            .color(theme::muted()),
-    );
+    ui.add_space(10.0);
     ui.columns(2, |cols| {
         for (col_idx, zones) in [
             [
@@ -280,22 +338,21 @@ fn draw_inventory_rail(ui: &mut egui::Ui, state: &mut AppState) {
         {
             for (zone, name, count, key_hint) in zones {
                 let selected = state.zone == zone;
-                let btn = egui::Button::new(
-                    RichText::new(format!("{name} ({count})"))
-                        .size(13.0)
-                        .color(if selected {
-                            Color32::WHITE
-                        } else {
-                            theme::text()
-                        })
-                        .strong(),
-                )
+                let btn = egui::Button::new(semibold_text(
+                    format!("{name} ({count})"),
+                    theme::TYPE_META,
+                    if selected {
+                        Color32::WHITE
+                    } else {
+                        theme::text()
+                    },
+                ))
                 .fill(if selected {
                     theme::accent_fill()
                 } else {
                     theme::surface()
                 })
-                .stroke(egui::Stroke::new(
+                .stroke(Stroke::new(
                     1.0_f32,
                     if selected {
                         theme::accent()
@@ -304,7 +361,7 @@ fn draw_inventory_rail(ui: &mut egui::Ui, state: &mut AppState) {
                     },
                 ))
                 .corner_radius(7)
-                .min_size(egui::vec2(cols[col_idx].available_width(), 30.0));
+                .min_size(egui::vec2(cols[col_idx].available_width(), 28.0));
                 if cols[col_idx]
                     .add(btn)
                     .on_hover_text(format!("Focus {name} storage [{key_hint}]"))
@@ -322,11 +379,11 @@ fn draw_inventory_rail(ui: &mut egui::Ui, state: &mut AppState) {
         let clear_reserve = if state.stock_search.is_empty() {
             0.0
         } else {
-            56.0
+            54.0
         };
         ui.add(
             egui::TextEdit::singleline(&mut state.stock_search)
-                .desired_width((ui.available_width() - clear_reserve).max(120.0))
+                .desired_width((ui.available_width() - clear_reserve).max(110.0))
                 .hint_text("Filter stock by name or category…"),
         );
         if !state.stock_search.is_empty() && secondary_button(ui, true, "Clear").clicked() {
@@ -337,125 +394,163 @@ fn draw_inventory_rail(ui: &mut egui::Ui, state: &mut AppState) {
     ui.add_space(4.0);
     let visible = visible_lots(state);
     ui.horizontal(|ui| {
-        ui.label(
-            RichText::new(format!("{} confirmed lot(s)", visible.len()))
-                .size(12.0)
-                .color(theme::muted()),
-        );
+        ui.label(mono_num(
+            format!("{} lot(s)", visible.len()),
+            theme::TYPE_META,
+            theme::muted(),
+        ));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.label(
-                RichText::new("Sorted soonest-first")
-                    .size(11.0)
+                RichText::new("Soonest expiry first")
+                    .size(theme::TYPE_MICRO)
                     .color(theme::muted()),
             );
         });
     });
 
     if visible.is_empty() {
-        subtle_card(ui, |ui| {
+        inset_strip(ui, theme::surface(), |ui| {
             if !state.stock_search.trim().is_empty() {
-                ui.label(RichText::new("No matching stock lots").strong());
+                ui.label(semibold_text(
+                    "No matching stock lots",
+                    theme::TYPE_BODY,
+                    theme::text(),
+                ));
                 ui.label(
                     RichText::new("Clear the search filter or switch to All storage zones.")
-                        .size(12.5)
+                        .size(theme::TYPE_META)
                         .color(theme::muted()),
                 );
+                ui.add_space(4.0);
                 if secondary_button(ui, true, "Reset filters").clicked() {
                     state.stock_search.clear();
                     let _ = state.dispatch(AppAction::SelectZone("all".into()));
                 }
             } else {
-                ui.label(
-                    RichText::new(if state.zone == "all" {
+                ui.label(semibold_text(
+                    if state.zone == "all" {
                         "Your kitchen is ready"
                     } else {
                         "This storage zone is empty"
-                    })
-                    .strong(),
-                );
+                    },
+                    theme::TYPE_TITLE,
+                    theme::text(),
+                ));
                 ui.label(
                     RichText::new(
                         "Scan a receipt photo or paste receipt lines, verify each item, and confirm to stock your kitchen.",
                     )
-                    .size(12.5)
+                    .size(theme::TYPE_META)
                     .color(theme::muted()),
                 );
-                ui.add_space(4.0);
-                if primary_cta(ui, true, "+ Add Receipt").clicked() {
-                    let _ = state.dispatch(AppAction::Navigate(Tab::Receipt));
-                }
+                ui.add_space(6.0);
+                ui.horizontal_wrapped(|ui| {
+                    if primary_cta(ui, true, "Add receipt").clicked() {
+                        let _ = state.dispatch(AppAction::Navigate(Tab::Receipt));
+                    }
+                    if secondary_button(ui, true, "Try sample receipt")
+                        .on_hover_text(
+                            "Load a synthetic sample receipt draft to explore the review flow",
+                        )
+                        .clicked()
+                    {
+                        if let Err(err) = state.dispatch(AppAction::LoadSampleReceipt) {
+                            state.message = err;
+                        }
+                    }
+                });
             }
         });
     }
 
+    let show_zone_pill = state.zone == "all";
     for lot in &visible {
-        draw_stock_card(ui, lot, state);
-        ui.add_space(4.0);
+        draw_stock_card(ui, lot, show_zone_pill, state);
+        ui.add_space(5.0);
     }
 
     ui.add_space(8.0);
-    ui.separator();
-    egui::CollapsingHeader::new("Audit & edit spending categories")
+    hairline_divider(ui);
+    egui::CollapsingHeader::new("Recategorize confirmed lines")
         .id_salt("kitchen_category_audit")
         .show(ui, |ui| {
             ui.label(
                 RichText::new(
-                    "Select a confirmed receipt line to recategorize it. Cross-group moves after stock use or linked refunds remain blocked.",
+                    "Choose a confirmed receipt line and pick a new spending category. Cross-group moves after stock use or refunds stay blocked.",
                 )
-                .size(12.0)
+                .size(theme::TYPE_META)
                 .color(theme::muted()),
             );
             let lines = state.snapshot.receipt_items.clone();
             if lines.is_empty() {
-                ui.label(RichText::new("No confirmed receipt lines yet.").size(12.0).color(theme::muted()));
+                ui.label(
+                    RichText::new("No confirmed receipt lines yet.")
+                        .size(theme::TYPE_META)
+                        .color(theme::muted()),
+                );
             }
             for item in &lines {
-                let is_sel = state.category.starts_with(&format!("{}|", item.line_id));
+                let is_sel = state.recategorize_line_id.as_deref() == Some(item.line_id.as_str());
                 ui.horizontal(|ui| {
                     if ui.selectable_label(is_sel, &item.name).clicked() {
-                        state.category = format!("{}|{}", item.line_id, item.category);
+                        state.recategorize_line_id = Some(item.line_id.clone());
+                        state.recategorize_value = item.category.clone();
                     }
                     ui.label(
                         RichText::new(format!(
                             "{} · {}",
                             item.net_cents
                                 .map(money)
-                                .unwrap_or_else(|| "cost unknown".into()),
-                            item.category
+                                .unwrap_or_else(|| "unknown".into()),
+                            category_label(&item.category)
                         ))
-                        .size(12.0)
+                        .size(theme::TYPE_MICRO)
                         .color(theme::muted()),
                     );
                 });
             }
-            if let Some((line_id, category)) = state.category.clone().split_once('|') {
-                let line_id = line_id.to_string();
-                let mut new_category = category.to_string();
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    ui.label("Category");
-                    ui.text_edit_singleline(&mut new_category);
+            if let Some(line_id) = state.recategorize_line_id.clone() {
+                ui.add_space(6.0);
+                let mut cat = state.recategorize_value.clone();
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new("Category")
+                            .size(theme::TYPE_META)
+                            .color(theme::muted()),
+                    );
+                    category_picker(
+                        ui,
+                        ("kitchen_recat_picker", &line_id),
+                        &mut cat,
+                        (ui.available_width() - 68.0).clamp(140.0, 210.0),
+                    );
                 });
-                state.category = format!("{line_id}|{new_category}");
-                if secondary_button(ui, true, "Apply category").clicked() {
-                    let result = state
-                        .store
-                        .lock()
-                        .map_err(|e| e.to_string())
-                        .and_then(|mut store| recategorize_item(&mut store, &line_id, &new_category));
-                    state.message = match result {
-                        Ok(()) => {
-                            let _ = state.refresh();
-                            "Category updated and recorded in audit trail.".into()
-                        }
-                        Err(e) => e,
-                    };
+                state.recategorize_value = cat.clone();
+                ui.add_space(4.0);
+                let unchanged = lines
+                    .iter()
+                    .find(|l| l.line_id == line_id)
+                    .is_some_and(|l| l.category == cat);
+                if primary_cta(ui, !unchanged, "Apply category")
+                    .on_hover_text(if unchanged {
+                        "Pick a different category to update this line"
+                    } else {
+                        "Save updated category and log in audit history"
+                    })
+                    .clicked()
+                {
+                    if let Err(err) = state.dispatch(AppAction::RecategorizeLine {
+                        line_id,
+                        category: cat,
+                    }) {
+                        state.message = err;
+                    }
                 }
             }
         });
 }
 
-fn draw_stock_card(ui: &mut egui::Ui, lot: &LotView, state: &mut AppState) {
+fn draw_stock_card(ui: &mut egui::Ui, lot: &LotView, show_zone_pill: bool, state: &mut AppState) {
     let selected = state.lot_id == lot.id;
     let days = days_until_expiry(lot.expiry_date.as_deref(), &state.reference_date);
     let expired = expiry_before_planning_date(lot.expiry_date.as_deref(), &state.reference_date);
@@ -478,7 +573,7 @@ fn draw_stock_card(ui: &mut egui::Ui, lot: &LotView, state: &mut AppState) {
 
     let row = egui::Frame::default()
         .fill(fill_color)
-        .stroke(egui::Stroke::new(
+        .stroke(Stroke::new(
             if selected { 1.5_f32 } else { 1.0_f32 },
             stroke_color,
         ))
@@ -486,35 +581,31 @@ fn draw_stock_card(ui: &mut egui::Ui, lot: &LotView, state: &mut AppState) {
         .inner_margin(egui::Margin::symmetric(10, 8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 3.0;
+            ui.spacing_mut().item_spacing.y = 4.0;
             ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(&lot.name)
-                        .size(14.5)
-                        .strong()
-                        .color(theme::text()),
-                );
+                ui.label(semibold_text(&lot.name, theme::TYPE_BODY, theme::text()));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(
-                        RichText::new(format!("{} {}", lot.quantity, lot.unit))
-                            .size(13.5)
-                            .strong()
-                            .color(if selected {
-                                theme::accent_bright()
-                            } else {
-                                theme::text()
-                            }),
-                    );
+                    ui.label(mono_num(
+                        format!("{} {}", lot.quantity, lot.unit),
+                        theme::TYPE_META,
+                        if selected {
+                            theme::accent_bright()
+                        } else {
+                            theme::text()
+                        },
+                    ));
                 });
             });
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 5.0;
-                pill_badge(
-                    ui,
-                    &lot.zone.to_ascii_uppercase(),
-                    theme::info(),
-                    theme::info_fill(),
-                );
+                if show_zone_pill {
+                    pill_badge(
+                        ui,
+                        &lot.zone.to_ascii_uppercase(),
+                        theme::info(),
+                        theme::info_fill(),
+                    );
+                }
                 if expired {
                     pill_badge(ui, "PAST DATE", theme::danger(), theme::danger_fill());
                 } else if let Some(d) = days.filter(|d| (0..=3).contains(d)) {
@@ -526,22 +617,36 @@ fn draw_stock_card(ui: &mut egui::Ui, lot: &LotView, state: &mut AppState) {
                     pill_badge(ui, &tag, theme::warn(), theme::warn_fill());
                 }
                 if lot.expiry_estimated {
-                    pill_badge(ui, "ESTIMATE", theme::warn(), theme::warn_fill());
+                    pill_badge(ui, "EST", theme::warn(), theme::warn_fill());
                 }
                 let cost_str = if lot.cost_unknown {
                     "cost unknown".into()
                 } else {
                     money(lot.remaining_cost_cents)
                 };
-                ui.label(
-                    RichText::new(format!(
+                ui.label(mono_num(
+                    format!(
                         "{cost_str} · {}",
                         expiry_label(lot.expiry_date.as_deref(), false)
-                    ))
-                    .size(11.5)
-                    .color(theme::muted()),
-                );
+                    ),
+                    theme::TYPE_MICRO,
+                    theme::muted(),
+                ));
             });
+
+            // Signature move: Freshness Horizon bar for dated lots.
+            if let Some(d) = days {
+                let (frac, bar_color) = if d < 0 {
+                    (1.0_f32, theme::danger())
+                } else if d <= 3 {
+                    (((4 - d) as f32 / 4.0).clamp(0.25, 1.0), theme::warn())
+                } else if d <= 7 {
+                    (0.45, theme::accent())
+                } else {
+                    (0.20, theme::success())
+                };
+                studio_thin_bar(ui, frac, bar_color);
+            }
         });
 
     let response = ui.interact(
@@ -549,6 +654,14 @@ fn draw_stock_card(ui: &mut egui::Ui, lot: &LotView, state: &mut AppState) {
         ui.id().with(&lot.id),
         egui::Sense::click(),
     );
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(
+            egui::WidgetType::SelectableLabel,
+            true,
+            selected,
+            format!("{} ({} {})", lot.name, lot.quantity, lot.unit),
+        )
+    });
     if response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
@@ -558,10 +671,6 @@ fn draw_stock_card(ui: &mut egui::Ui, lot: &LotView, state: &mut AppState) {
 }
 
 fn draw_lot_inspector(ui: &mut egui::Ui, state: &mut AppState) {
-    section_eyebrow(ui, "STOCK  /  INSPECTOR");
-    ui.heading("Selected item");
-    ui.add_space(4.0);
-
     let selected = state
         .snapshot
         .lots
@@ -569,10 +678,25 @@ fn draw_lot_inspector(ui: &mut egui::Ui, state: &mut AppState) {
         .find(|lot| lot.id == state.lot_id)
         .cloned();
 
+    // Priority Queue ("Use first") kept crisp & visible above the fold.
+    let mut use_soon: Vec<_> = state
+        .snapshot
+        .lots
+        .iter()
+        .filter(|lot| lot.quantity != "0" && (state.zone == "all" || lot.zone == state.zone))
+        .filter(|lot| {
+            days_until_expiry(lot.expiry_date.as_deref(), &state.reference_date)
+                .is_some_and(|days| (0..=3).contains(&days))
+        })
+        .cloned()
+        .collect();
+    use_soon.sort_by(|a, b| a.expiry_date.cmp(&b.expiry_date));
+
     if let Some(lot) = selected {
         studio_card(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 6.0;
             ui.horizontal(|ui| {
-                ui.label(RichText::new(&lot.name).size(19.0).strong());
+                ui.label(bold_text(&lot.name, theme::TYPE_TITLE, theme::text()));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     pill_badge(
                         ui,
@@ -582,12 +706,13 @@ fn draw_lot_inspector(ui: &mut egui::Ui, state: &mut AppState) {
                     );
                 });
             });
-            ui.label(
-                RichText::new(format!("{} {} available", lot.quantity, lot.unit))
-                    .size(14.0)
-                    .color(theme::accent_bright()),
-            );
-            ui.separator();
+            ui.label(mono_num(
+                format!("{} {} available", lot.quantity, lot.unit),
+                theme::TYPE_BODY,
+                theme::accent_bright(),
+            ));
+
+            hairline_divider(ui);
             kv_row(
                 ui,
                 "Remaining cost",
@@ -605,7 +730,7 @@ fn draw_lot_inspector(ui: &mut egui::Ui, state: &mut AppState) {
             );
             kv_row(ui, "Receipt ID", lot.source_receipt_id.clone());
             if expiry_before_planning_date(lot.expiry_date.as_deref(), &state.reference_date) {
-                ui.add_space(4.0);
+                ui.add_space(2.0);
                 pill_badge(
                     ui,
                     "PAST PLANNING DATE · EXCLUDED FROM MEALS",
@@ -613,21 +738,30 @@ fn draw_lot_inspector(ui: &mut egui::Ui, state: &mut AppState) {
                     theme::danger_fill(),
                 );
             }
-        });
 
-        ui.add_space(8.0);
-        let mut action = None;
-
-        studio_card(ui, |ui| {
-            section_eyebrow(ui, "CONSUME OR DISCARD");
+            let mut action = None;
+            hairline_divider(ui);
+            ui.label(semibold_text(
+                "Use or move stock",
+                theme::TYPE_BODY,
+                theme::text(),
+            ));
             ui.horizontal(|ui| {
-                ui.label("Quantity");
+                ui.label(
+                    RichText::new("Qty")
+                        .size(theme::TYPE_META)
+                        .color(theme::muted()),
+                );
                 ui.add(
                     egui::TextEdit::singleline(&mut state.quantity)
-                        .desired_width(82.0)
+                        .desired_width(70.0)
                         .hint_text("1"),
                 );
-                ui.label(RichText::new(&lot.unit).size(12.5).color(theme::muted()));
+                ui.label(
+                    RichText::new(&lot.unit)
+                        .size(theme::TYPE_META)
+                        .color(theme::muted()),
+                );
                 if secondary_button(ui, true, "All")
                     .on_hover_text("Fill full remaining lot quantity")
                     .clicked()
@@ -635,25 +769,45 @@ fn draw_lot_inspector(ui: &mut egui::Ui, state: &mut AppState) {
                     state.quantity = lot.quantity.clone();
                 }
             });
-            ui.add_space(4.0);
-            ui.columns(2, |cols| {
-                if primary_cta(&mut cols[0], true, "Consume").clicked() {
-                    action = Some(InventoryAction::Consume {
-                        lot_id: state.lot_id.clone(),
-                        quantity: state.quantity.clone(),
-                    });
-                }
-                if secondary_button(&mut cols[1], true, "Discard").clicked() {
-                    action = Some(InventoryAction::Discard {
-                        lot_id: state.lot_id.clone(),
-                        quantity: state.quantity.clone(),
-                    });
-                }
-            });
 
-            ui.add_space(8.0);
-            ui.separator();
-            section_eyebrow(ui, "MOVE TO ZONE");
+            if state.pending_discard_lot.as_deref() == Some(lot.id.as_str()) {
+                inset_strip(ui, theme::danger_fill(), |ui| {
+                    ui.label(semibold_text(
+                        format!(
+                            "Discard {} {} of {} as food waste?",
+                            state.quantity, lot.unit, lot.name
+                        ),
+                        theme::TYPE_META,
+                        theme::danger(),
+                    ));
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        if danger_button(ui, true, "Confirm discard").clicked() {
+                            action = Some(InventoryAction::Discard {
+                                lot_id: state.lot_id.clone(),
+                                quantity: state.quantity.clone(),
+                            });
+                            state.pending_discard_lot = None;
+                        }
+                        if secondary_button(ui, true, "Cancel").clicked() {
+                            state.pending_discard_lot = None;
+                        }
+                    });
+                });
+            } else {
+                ui.columns(2, |cols| {
+                    if primary_cta(&mut cols[0], true, "Consume").clicked() {
+                        action = Some(InventoryAction::Consume {
+                            lot_id: state.lot_id.clone(),
+                            quantity: state.quantity.clone(),
+                        });
+                    }
+                    if secondary_button(&mut cols[1], true, "Discard").clicked() {
+                        state.pending_discard_lot = Some(lot.id.clone());
+                    }
+                });
+            }
+
             ui.columns(3, |cols| {
                 for (idx, (zone, label)) in [
                     ("fridge", "Fridge"),
@@ -664,7 +818,41 @@ fn draw_lot_inspector(ui: &mut egui::Ui, state: &mut AppState) {
                 .enumerate()
                 {
                     let active = lot.zone == zone;
-                    if secondary_button(&mut cols[idx], !active, label).clicked() {
+                    let enabled = !active;
+                    cols[idx].spacing_mut().button_padding = egui::vec2(5.0, 5.0);
+                    let fg = if enabled {
+                        theme::text()
+                    } else {
+                        theme::disabled_text()
+                    };
+                    let btn = egui::Button::new(semibold_text(label, theme::TYPE_META, fg))
+                        .fill(if enabled {
+                            theme::surface_2()
+                        } else {
+                            theme::panel()
+                        })
+                        .stroke(Stroke::new(
+                            1.0_f32,
+                            if enabled {
+                                theme::border()
+                            } else {
+                                theme::border_subtle()
+                            },
+                        ))
+                        .corner_radius(7)
+                        .min_size(egui::vec2(cols[idx].available_width(), 28.0))
+                        .wrap_mode(egui::TextWrapMode::Truncate)
+                        .sense(if enabled {
+                            egui::Sense::click()
+                        } else {
+                            egui::Sense::hover()
+                        });
+                    let resp = cols[idx].add(btn).on_hover_text(if active {
+                        "Already in this zone"
+                    } else {
+                        "Move this lot here"
+                    });
+                    if enabled && resp.clicked() {
                         action = Some(InventoryAction::Move {
                             lot_id: state.lot_id.clone(),
                             zone: zone.into(),
@@ -672,20 +860,22 @@ fn draw_lot_inspector(ui: &mut egui::Ui, state: &mut AppState) {
                     }
                 }
             });
-        });
 
-        ui.add_space(8.0);
-        studio_card(ui, |ui| {
-            section_eyebrow(ui, "EXPIRY DATE");
+            hairline_divider(ui);
+            ui.label(semibold_text(
+                "Expiry date",
+                theme::TYPE_BODY,
+                theme::text(),
+            ));
             ui.label(
                 RichText::new(if lot.expiry_estimated {
-                    "Rough shelf-life estimate. Replace with package date when checked."
+                    "Rough estimate — replace with package date when checked."
                 } else if lot.expiry_date.is_some() {
                     "Package date entered by you."
                 } else {
                     "Unknown — receipts do not print expiry dates."
                 })
-                .size(12.0)
+                .size(theme::TYPE_META)
                 .color(if lot.expiry_estimated {
                     theme::warn()
                 } else {
@@ -695,7 +885,7 @@ fn draw_lot_inspector(ui: &mut egui::Ui, state: &mut AppState) {
             ui.horizontal(|ui| {
                 ui.add(
                     egui::TextEdit::singleline(&mut state.expiry_text)
-                        .desired_width(114.0)
+                        .desired_width(106.0)
                         .hint_text("YYYY-MM-DD"),
                 );
                 if primary_cta(ui, true, "Save date").clicked() {
@@ -730,7 +920,14 @@ fn draw_lot_inspector(ui: &mut egui::Ui, state: &mut AppState) {
                         });
                     }
                 }
-                if secondary_button(ui, lot.expiry_date.is_some(), "Clear date").clicked() {
+                if secondary_button(ui, lot.expiry_date.is_some(), "Clear date")
+                    .on_hover_text(if lot.expiry_date.is_some() {
+                        "Remove expiry date from this lot"
+                    } else {
+                        "No expiry date is set"
+                    })
+                    .clicked()
+                {
                     action = Some(InventoryAction::SetExpiry {
                         lot_id: state.lot_id.clone(),
                         expiry_date: None,
@@ -738,56 +935,44 @@ fn draw_lot_inspector(ui: &mut egui::Ui, state: &mut AppState) {
                     });
                 }
             });
-        });
 
-        if let Some(action) = action {
-            match state.dispatch(AppAction::Inventory(action)) {
-                Ok(()) => {
-                    state.expiry_text = state
-                        .snapshot
-                        .lots
-                        .iter()
-                        .find(|lot| lot.id == state.lot_id)
-                        .and_then(|lot| lot.expiry_date.clone())
-                        .unwrap_or_default();
+            if let Some(action) = action {
+                match state.dispatch(AppAction::Inventory(action)) {
+                    Ok(()) => {
+                        state.expiry_text = state
+                            .snapshot
+                            .lots
+                            .iter()
+                            .find(|lot| lot.id == state.lot_id)
+                            .and_then(|lot| lot.expiry_date.clone())
+                            .unwrap_or_default();
+                    }
+                    Err(error) => state.message = error,
                 }
-                Err(error) => state.message = error,
             }
-        }
+        });
     } else {
-        subtle_card(ui, |ui| {
-            ui.label(RichText::new("No stock lot selected").size(15.0).strong());
+        studio_card(ui, |ui| {
+            section_heading(ui, "Selected item");
+            ui.add_space(2.0);
             ui.label(
                 RichText::new(
-                    "Click a 3D item inside the open appliance or select any row in the left inventory rail (J / K keys cycle lots).",
+                    "Click a 3D item inside the open appliance or select any row on the left (J / K keys cycle lots).",
                 )
-                .size(12.5)
+                .size(theme::TYPE_META)
                 .color(theme::muted()),
             );
         });
     }
 
-    ui.add_space(12.0);
-    let mut use_soon: Vec<_> = state
-        .snapshot
-        .lots
-        .iter()
-        .filter(|lot| lot.quantity != "0" && (state.zone == "all" || lot.zone == state.zone))
-        .filter(|lot| {
-            days_until_expiry(lot.expiry_date.as_deref(), &state.reference_date)
-                .is_some_and(|days| (0..=3).contains(&days))
-        })
-        .cloned()
-        .collect();
-    use_soon.sort_by(|a, b| a.expiry_date.cmp(&b.expiry_date));
-
+    ui.add_space(10.0);
     studio_card(ui, |ui| {
         ui.horizontal(|ui| {
-            section_eyebrow(ui, "PRIORITY QUEUE");
+            section_heading(ui, "Use first");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 pill_badge(
                     ui,
-                    &format!("{} DUE ≤3D", use_soon.len()),
+                    &format!("{} DUE IN 3D", use_soon.len()),
                     if use_soon.is_empty() {
                         theme::success()
                     } else {
@@ -801,27 +986,42 @@ fn draw_lot_inspector(ui: &mut egui::Ui, state: &mut AppState) {
                 );
             });
         });
-        ui.label(RichText::new("Use first").size(16.0).strong());
+        ui.add_space(4.0);
         if use_soon.is_empty() {
             ui.label(
                 RichText::new("No dated items expiring within the next 3 days.")
-                    .size(12.5)
+                    .size(theme::TYPE_META)
                     .color(theme::muted()),
             );
         } else {
             let mut select = None;
             for lot in &use_soon {
-                if ui
-                    .link(format!(
-                        "{}  ·  {}",
-                        lot.name,
-                        expiry_label(lot.expiry_date.as_deref(), lot.expiry_estimated)
-                    ))
-                    .on_hover_text("Inspect this lot")
-                    .clicked()
-                {
-                    select = Some(lot.id.clone());
-                }
+                let days = days_until_expiry(lot.expiry_date.as_deref(), &state.reference_date)
+                    .unwrap_or(0);
+                ui.horizontal(|ui| {
+                    if ui
+                        .link(semibold_text(
+                            &lot.name,
+                            theme::TYPE_BODY,
+                            theme::accent_bright(),
+                        ))
+                        .on_hover_text("Inspect this lot")
+                        .clicked()
+                    {
+                        select = Some(lot.id.clone());
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(mono_num(
+                            format!(
+                                "{} ({}d)",
+                                expiry_label(lot.expiry_date.as_deref(), false),
+                                days
+                            ),
+                            theme::TYPE_MICRO,
+                            theme::warn(),
+                        ));
+                    });
+                });
             }
             if let Some(id) = select {
                 let _ = state.dispatch(AppAction::SelectLot(id));
@@ -830,7 +1030,7 @@ fn draw_lot_inspector(ui: &mut egui::Ui, state: &mut AppState) {
         ui.add_space(4.0);
         ui.label(
             RichText::new("Dates are planning cues; always check food condition before cooking.")
-                .size(11.5)
+                .size(theme::TYPE_MICRO)
                 .color(theme::muted()),
         );
     });

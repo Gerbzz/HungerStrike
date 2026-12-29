@@ -4,8 +4,8 @@
 //!   already store it). macOS uses `~/Library/Application Support/HungerStrike`
 //!   and Linux `$XDG_DATA_HOME/HungerStrike` (normally
 //!   `~/.local/share/HungerStrike`). `HUNGERSTRIKE_DATA_DIR` overrides all.
-//! * Fonts: a system UI face is used when one is installed; egui's bundled
-//!   fonts remain the fallback. No font bytes are redistributed.
+//! * Fonts: self-hosted SIL OFL 1.1 `Source Sans 3` and `JetBrains Mono` are
+//!   compiled into the executable so typography stays identical across OSes.
 //! * System theme on Linux: winit does not report the desktop colour scheme
 //!   on X11, so it is read from the XDG desktop portal when available.
 
@@ -59,62 +59,34 @@ pub fn legacy_data_path() -> Option<PathBuf> {
 // Shared with core regression tests: SQLite snapshot and atomic no-clobber publication.
 pub use hungerstrike_core::migrate_legacy_data;
 
-/// Candidate (regular, medium) system UI font files, most preferred first.
-pub fn ui_font_candidates() -> Vec<(PathBuf, PathBuf)> {
-    let mut candidates = Vec::new();
-    #[cfg(windows)]
-    {
-        let root = std::env::var_os("WINDIR")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
-            .join("Fonts");
-        candidates.push((root.join("segoeui.ttf"), root.join("seguisb.ttf")));
-    }
+/// Open a local folder in the operating system's native file manager.
+pub fn open_folder(path: &std::path::Path) -> Result<(), String> {
+    let dir = if path.is_file() {
+        path.parent().unwrap_or(path)
+    } else {
+        path
+    };
+    #[cfg(target_os = "windows")]
+    let mut cmd = {
+        let mut c = std::process::Command::new("explorer.exe");
+        c.arg(dir);
+        c
+    };
     #[cfg(target_os = "macos")]
-    {
-        let root = PathBuf::from("/System/Library/Fonts/Supplemental");
-        candidates.push((root.join("Arial.ttf"), root.join("Arial Bold.ttf")));
-        let root = PathBuf::from("/Library/Fonts");
-        candidates.push((root.join("Arial.ttf"), root.join("Arial Bold.ttf")));
-    }
+    let mut cmd = {
+        let mut c = std::process::Command::new("open");
+        c.arg(dir);
+        c
+    };
     #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        for root in ["/usr/share/fonts", "/usr/local/share/fonts"] {
-            let root = PathBuf::from(root);
-            for (regular, medium) in [
-                ("noto/NotoSans-Regular.ttf", "noto/NotoSans-Medium.ttf"),
-                (
-                    "truetype/noto/NotoSans-Regular.ttf",
-                    "truetype/noto/NotoSans-Medium.ttf",
-                ),
-                (
-                    "google-noto/NotoSans-Regular.ttf",
-                    "google-noto/NotoSans-Medium.ttf",
-                ),
-                (
-                    "truetype/dejavu/DejaVuSans.ttf",
-                    "truetype/dejavu/DejaVuSans-Bold.ttf",
-                ),
-                ("dejavu/DejaVuSans.ttf", "dejavu/DejaVuSans-Bold.ttf"),
-                (
-                    "dejavu-sans-fonts/DejaVuSans.ttf",
-                    "dejavu-sans-fonts/DejaVuSans-Bold.ttf",
-                ),
-            ] {
-                candidates.push((root.join(regular), root.join(medium)));
-            }
-        }
-    }
-    candidates
-}
-
-/// Read the first installed (regular, medium) UI font pair.
-pub fn load_ui_fonts() -> Option<(Vec<u8>, Vec<u8>)> {
-    ui_font_candidates()
-        .into_iter()
-        .find_map(|(regular, medium)| {
-            Some((std::fs::read(regular).ok()?, std::fs::read(medium).ok()?))
-        })
+    let mut cmd = {
+        let mut c = std::process::Command::new("xdg-open");
+        c.arg(dir);
+        c
+    };
+    cmd.spawn()
+        .map(|_| ())
+        .map_err(|e| format!("could not open folder: {e}"))
 }
 
 /// The desktop colour scheme read from the XDG portal on Linux:

@@ -254,6 +254,15 @@ pub fn confirm_receipt(
     Ok(ConfirmOutcome::Accepted)
 }
 
+pub fn saved_receipt_ids(store: &Store) -> Result<Vec<String>, String> {
+    Ok(store
+        .load()?
+        .receipts
+        .into_iter()
+        .map(|receipt| receipt.id)
+        .collect())
+}
+
 pub fn matching_source_receipt(
     store: &Store,
     source_sha256: &str,
