@@ -4,8 +4,8 @@ use hungerstrike_core::{estimate_expiry, InventoryAction, LotView};
 use super::{
     bold_text, category_label, category_picker, danger_button, days_until_expiry,
     expiry_before_planning_date, expiry_label, hairline_divider, icon_text_button, icons,
-    inset_strip, kv_row, money, mono_num, page_heading, pill_badge, primary_cta, secondary_button,
-    section_heading, semibold_text, status_banner, studio_card, studio_thin_bar,
+    inset_strip, kv_row, money, mono_num, page_heading, pill_badge, plural, primary_cta,
+    secondary_button, section_heading, semibold_text, status_banner, studio_card, studio_thin_bar,
 };
 use crate::{theme, AppAction, AppState, Tab};
 
@@ -395,7 +395,7 @@ fn draw_inventory_rail(ui: &mut egui::Ui, state: &mut AppState) {
     let visible = visible_lots(state);
     ui.horizontal(|ui| {
         ui.label(mono_num(
-            format!("{} lot(s)", visible.len()),
+            plural(visible.len(), "lot", "lots"),
             theme::TYPE_META,
             theme::muted(),
         ));
@@ -469,85 +469,84 @@ fn draw_inventory_rail(ui: &mut egui::Ui, state: &mut AppState) {
         ui.add_space(5.0);
     }
 
-    ui.add_space(8.0);
-    hairline_divider(ui);
-    egui::CollapsingHeader::new("Recategorize confirmed lines")
-        .id_salt("kitchen_category_audit")
-        .show(ui, |ui| {
-            ui.label(
-                RichText::new(
-                    "Choose a confirmed receipt line and pick a new spending category. Cross-group moves after stock use or refunds stay blocked.",
-                )
-                .size(theme::TYPE_META)
-                .color(theme::muted()),
-            );
-            let lines = state.snapshot.receipt_items.clone();
-            if lines.is_empty() {
+    let lines = state.snapshot.receipt_items.clone();
+    if !lines.is_empty() {
+        ui.add_space(8.0);
+        hairline_divider(ui);
+        egui::CollapsingHeader::new("Recategorize confirmed lines")
+            .id_salt("kitchen_category_audit")
+            .show(ui, |ui| {
                 ui.label(
-                    RichText::new("No confirmed receipt lines yet.")
-                        .size(theme::TYPE_META)
-                        .color(theme::muted()),
+                    RichText::new(
+                        "Choose a confirmed receipt line and pick a new spending category. Cross-group moves after stock use or refunds stay blocked.",
+                    )
+                    .size(theme::TYPE_META)
+                    .color(theme::muted()),
                 );
-            }
-            for item in &lines {
-                let is_sel = state.recategorize_line_id.as_deref() == Some(item.line_id.as_str());
-                ui.horizontal(|ui| {
-                    if ui.selectable_label(is_sel, &item.name).clicked() {
-                        state.recategorize_line_id = Some(item.line_id.clone());
-                        state.recategorize_value = item.category.clone();
-                    }
-                    ui.label(
-                        RichText::new(format!(
-                            "{} · {}",
-                            item.net_cents
-                                .map(money)
-                                .unwrap_or_else(|| "unknown".into()),
-                            category_label(&item.category)
-                        ))
-                        .size(theme::TYPE_MICRO)
-                        .color(theme::muted()),
-                    );
-                });
-            }
-            if let Some(line_id) = state.recategorize_line_id.clone() {
-                ui.add_space(6.0);
-                let mut cat = state.recategorize_value.clone();
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(
-                        RichText::new("Category")
-                            .size(theme::TYPE_META)
+                for item in &lines {
+                    let is_sel =
+                        state.recategorize_line_id.as_deref() == Some(item.line_id.as_str());
+                    ui.horizontal(|ui| {
+                        if ui.selectable_label(is_sel, &item.name).clicked() {
+                            state.recategorize_line_id = Some(item.line_id.clone());
+                            state.recategorize_value = item.category.clone();
+                        }
+                        ui.label(
+                            RichText::new(format!(
+                                "{} · {}",
+                                item.net_cents
+                                    .map(money)
+                                    .unwrap_or_else(|| "unknown".into()),
+                                category_label(&item.category)
+                            ))
+                            .size(theme::TYPE_MICRO)
                             .color(theme::muted()),
-                    );
-                    category_picker(
-                        ui,
-                        ("kitchen_recat_picker", &line_id),
-                        &mut cat,
-                        (ui.available_width() - 68.0).clamp(140.0, 210.0),
-                    );
-                });
-                state.recategorize_value = cat.clone();
-                ui.add_space(4.0);
-                let unchanged = lines
-                    .iter()
-                    .find(|l| l.line_id == line_id)
-                    .is_some_and(|l| l.category == cat);
-                if primary_cta(ui, !unchanged, "Apply category")
-                    .on_hover_text(if unchanged {
-                        "Pick a different category to update this line"
-                    } else {
-                        "Save updated category and log in audit history"
-                    })
-                    .clicked()
+                        );
+                    });
+                }
+                if let Some(selected_item) = state
+                    .recategorize_line_id
+                    .as_deref()
+                    .and_then(|id| lines.iter().find(|l| l.line_id == id))
+                    .cloned()
                 {
-                    if let Err(err) = state.dispatch(AppAction::RecategorizeLine {
-                        line_id,
-                        category: cat,
-                    }) {
-                        state.message = err;
+                    let line_id = selected_item.line_id.clone();
+                    ui.add_space(6.0);
+                    let mut cat = state.recategorize_value.clone();
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(
+                            RichText::new("Category")
+                                .size(theme::TYPE_META)
+                                .color(theme::muted()),
+                        );
+                        category_picker(
+                            ui,
+                            ("kitchen_recat_picker", &line_id),
+                            &mut cat,
+                            (ui.available_width() - 68.0).clamp(140.0, 210.0),
+                        );
+                    });
+                    state.recategorize_value = cat.clone();
+                    ui.add_space(4.0);
+                    let unchanged = selected_item.category == cat;
+                    if primary_cta(ui, !unchanged, "Apply category")
+                        .on_hover_text(if unchanged {
+                            "Pick a different category to update this line"
+                        } else {
+                            "Save updated category and log in audit history"
+                        })
+                        .clicked()
+                    {
+                        if let Err(err) = state.dispatch(AppAction::RecategorizeLine {
+                            line_id,
+                            category: cat,
+                        }) {
+                            state.message = err;
+                        }
                     }
                 }
-            }
-        });
+            });
+    }
 }
 
 fn draw_stock_card(ui: &mut egui::Ui, lot: &LotView, show_zone_pill: bool, state: &mut AppState) {
@@ -888,7 +887,19 @@ fn draw_lot_inspector(ui: &mut egui::Ui, state: &mut AppState) {
                         .desired_width(106.0)
                         .hint_text("YYYY-MM-DD"),
                 );
-                if primary_cta(ui, true, "Save date").clicked() {
+                let trimmed = state.expiry_text.trim();
+                let current = lot.expiry_date.as_deref().unwrap_or("");
+                let can_save_date = !trimmed.is_empty() && trimmed != current;
+                if secondary_button(ui, can_save_date, "Save date")
+                    .on_hover_text(if trimmed.is_empty() {
+                        "Enter a package date (YYYY-MM-DD) before saving"
+                    } else if !can_save_date {
+                        "This expiry date is already saved on the lot"
+                    } else {
+                        "Save entered package expiry date"
+                    })
+                    .clicked()
+                {
                     action = Some(InventoryAction::SetExpiry {
                         lot_id: state.lot_id.clone(),
                         expiry_date: Some(state.expiry_text.clone()),

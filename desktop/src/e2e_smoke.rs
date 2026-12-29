@@ -130,12 +130,18 @@ fn e2e_first_run_navigation_modals_and_escape_with_focused_text_edit() {
     state.data_file_label = db_path.display().to_string();
     let ctx = egui::Context::default();
 
-    // Clean first-run empty state renders onboarding CTAs without panics.
+    // Clean first-run empty state renders onboarding CTAs without irrelevant chrome.
     let texts = boot_ctx_and_draw(&ctx, &mut state, 1440.0, 900.0);
     assert!(texts
         .iter()
         .any(|t| t.text.contains("Your kitchen is ready")));
     assert!(texts.iter().any(|t| t.text.contains("Try sample receipt")));
+    assert!(
+        !texts
+            .iter()
+            .any(|t| t.text.contains("Recategorize confirmed lines")),
+        "Empty kitchen must hide Recategorize confirmed lines header"
+    );
 
     // Sweep all 5 tabs via keyboard shortcuts 1-5.
     for (key, expected_tab, marker) in [
@@ -559,9 +565,26 @@ fn e2e_spending_budgets_settings_persistence_and_backup_undo_gating() {
     assert!(target.has_restore_point);
     assert_eq!(target.snapshot.receipt_count, 2);
 
+    // Select a confirmed line for recategorization, then Undo replacement -> stale line ID MUST be pruned!
+    let chosen_line = target.snapshot.receipt_items[0].line_id.clone();
+    target.recategorize_line_id = Some(chosen_line);
+    target.recategorize_value = "food.other".into();
+
     target.dispatch(AppAction::UndoBackup).unwrap();
     assert!(!target.has_restore_point);
     assert_eq!(target.snapshot.receipt_count, 0);
+    assert!(
+        target.recategorize_line_id.is_none(),
+        "AppState::refresh() must prune stale recategorize_line_id after undo/replace"
+    );
+    assert!(target.recategorize_value.is_empty());
+
+    // Even if a stale recategorize_line_id were injected directly, Kitchen must not render Apply category.
+    target.recategorize_line_id = Some("deleted-line-id".into());
+    target.recategorize_value = "food.other".into();
+    let ctx = egui::Context::default();
+    let texts = boot_ctx_and_draw(&ctx, &mut target, 1440.0, 900.0);
+    assert!(!texts.iter().any(|t| t.text == "Apply category"));
 }
 
 #[test]
@@ -600,6 +623,8 @@ fn e2e_multi_theme_min_viewport_layout_glyph_and_order_regression_gate() {
                 theme::ThemePref::Light
             };
             state.zone = "fridge".into();
+            state.message =
+                "SYNTHETIC TEST DATA — application-rendered verification capture".into();
             if let Some(first) = state.snapshot.lots.first() {
                 state.lot_id = first.id.clone();
             }
@@ -645,6 +670,12 @@ fn e2e_multi_theme_min_viewport_layout_glyph_and_order_regression_gate() {
                             item.text
                         );
                     }
+                    assert!(
+                        !item.text.contains("(s)") && !item.text.contains("(S)"),
+                        "Mechanical '(s)' pluralization found in {:?}: {:?}",
+                        tab,
+                        item.text
+                    );
                 }
 
                 // 2. Top header non-overlap check at every resolution (including 1000x700!).
@@ -769,7 +800,27 @@ fn e2e_multi_theme_min_viewport_layout_glyph_and_order_regression_gate() {
                     );
                 }
 
-                // 5. Data Studio: verify theme picker LTR order & human-readable audit copy.
+                // 5. Spending at 1440x900: both 'Full period breakdown' headers fit cleanly above y=880.
+                if tab == Tab::Spending && width >= 1400.0 && height >= 900.0 {
+                    let breakdowns: Vec<_> = texts
+                        .iter()
+                        .filter(|t| t.text == "Full period breakdown")
+                        .collect();
+                    assert_eq!(
+                        breakdowns.len(),
+                        2,
+                        "Both Weekly and Monthly 'Full period breakdown' headers must be visible at 1440x900"
+                    );
+                    for header in breakdowns {
+                        assert!(
+                            header.rect.bottom() < 880.0,
+                            "Spending 'Full period breakdown' clipped near bottom edge: bottom={}",
+                            header.rect.bottom()
+                        );
+                    }
+                }
+
+                // 6. Data Studio: verify theme picker LTR order & human-readable audit copy.
                 if tab == Tab::Data {
                     let body_dark = texts
                         .iter()
@@ -791,12 +842,23 @@ fn e2e_multi_theme_min_viewport_layout_glyph_and_order_regression_gate() {
                 }
             }
 
-            // Also verify About & Shortcuts modals settle and emit zero banned glyphs.
+            // Also verify About & Shortcuts modals settle, are centered horizontally, and emit zero banned glyphs.
             state.tab = Tab::Kitchen;
             state.show_about = true;
+            state.show_shortcuts = false;
             let _ = run_frame(&ctx, &mut state, width, height, vec![]);
             let about_texts = run_frame(&ctx, &mut state, width, height, vec![]);
             assert!(about_texts.iter().any(|t| t.text.contains("Source Sans 3")));
+            let about_title = about_texts
+                .iter()
+                .find(|t| t.text == "About HungerStrike")
+                .expect("About modal title");
+            assert!(
+                (about_title.rect.center().x - width * 0.5).abs() < 80.0,
+                "About modal must be centered ({width}x{height}): title center x={}",
+                about_title.rect.center().x
+            );
+
             state.show_about = false;
             state.show_shortcuts = true;
             let _ = run_frame(&ctx, &mut state, width, height, vec![]);
@@ -804,6 +866,15 @@ fn e2e_multi_theme_min_viewport_layout_glyph_and_order_regression_gate() {
             assert!(shortcuts_texts
                 .iter()
                 .any(|t| t.text.contains("Workspace navigation")));
+            let shortcuts_title = shortcuts_texts
+                .iter()
+                .find(|t| t.text == "Keyboard Shortcuts & Controls")
+                .expect("Shortcuts modal title");
+            assert!(
+                (shortcuts_title.rect.center().x - width * 0.5).abs() < 80.0,
+                "Shortcuts modal must be centered ({width}x{height}): title center x={}",
+                shortcuts_title.rect.center().x
+            );
         }
     }
 }

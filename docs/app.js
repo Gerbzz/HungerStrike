@@ -41,7 +41,7 @@ window.STRIKE_SITE_DATA = {
     {
       id: 'desktop-about',
       title: 'Native build and provenance',
-      alt: 'HungerStrike native Linux CI capture showing the Kitchen view, About HungerStrike window, and ProWebDevSolutions attribution',
+      alt: 'HungerStrike Dark Studio Kitchen view with centered About HungerStrike dialog and ProWebDevSolutions attribution',
       description: 'Built natively in Rust across Windows, Linux, and macOS CI with transparent third-party notices and clearly labelled synthetic captures.',
     },
   ],
@@ -140,7 +140,7 @@ window.STRIKE_SITE_DATA = {
       color: '#F59E0B',
       useRealLogo: true,
       preview: 'assets/hungerstrike-about.png',
-      plateCaption: 'Native Linux CI capture of Kitchen and About dialog',
+      plateCaption: 'Centered About HungerStrike dialog with third-party notices',
       meta: 'desktop/src/ui.rs · desktop/src/brand_icon.rs',
       summary: 'In-app version info, offline privacy statement, third-party notices, and PWDS credits.',
       headline: 'Transparent provenance built right into the app.',

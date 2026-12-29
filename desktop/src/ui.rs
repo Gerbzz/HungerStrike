@@ -429,6 +429,10 @@ pub(crate) fn money(cents: i64) -> String {
     format!("{sign}${}.{:02}", absolute / 100, absolute % 100)
 }
 
+pub(super) fn plural(count: usize, singular: &str, plural: &str) -> String {
+    format!("{count} {}", if count == 1 { singular } else { plural })
+}
+
 pub(super) fn days_until_expiry(expiry: Option<&str>, planning_date: &str) -> Option<i64> {
     let expiry =
         expiry.and_then(|date| chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok())?;
@@ -709,14 +713,39 @@ fn launch_screen(ctx: &egui::Context, state: &AppState) {
         });
 }
 
+fn draw_modal_scrim(ctx: &egui::Context, state: &mut AppState) {
+    let screen = ctx.content_rect();
+    egui::Area::new("modal_backdrop_scrim".into())
+        .order(egui::Order::Middle)
+        .fixed_pos(screen.min)
+        .interactable(true)
+        .show(ctx, |ui| {
+            let (rect, response) = ui.allocate_exact_size(screen.size(), egui::Sense::click());
+            ui.painter().rect_filled(rect, 0.0, theme::modal_scrim());
+            if response.clicked() {
+                state.show_about = false;
+                state.show_shortcuts = false;
+            }
+        });
+}
+
 fn about_window(ctx: &egui::Context, state: &mut AppState) {
     let dormouse_logo = state.dormouse_logo.clone();
     let pwds_logo = active_pwds_logo(state).cloned();
+    let frame = egui::Frame::window(&ctx.style())
+        .fill(theme::surface())
+        .stroke(Stroke::new(1.0_f32, theme::border()))
+        .shadow(theme::modal_shadow())
+        .corner_radius(12)
+        .inner_margin(egui::Margin::same(18));
     egui::Window::new("About HungerStrike")
         .open(&mut state.show_about)
+        .order(egui::Order::Foreground)
+        .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+        .frame(frame)
         .resizable(false)
         .collapsible(false)
-        .default_width(370.0)
+        .default_width(390.0)
         .show(ctx, |ui| {
             ui.vertical_centered(|ui| {
                 if let Some(logo) = &dormouse_logo {
@@ -777,15 +806,25 @@ fn about_window(ctx: &egui::Context, state: &mut AppState) {
                         .color(theme::muted()),
                     );
                 });
+            ui.add_space(6.0);
         });
 }
 
 fn shortcuts_window(ctx: &egui::Context, state: &mut AppState) {
+    let frame = egui::Frame::window(&ctx.style())
+        .fill(theme::surface())
+        .stroke(Stroke::new(1.0_f32, theme::border()))
+        .shadow(theme::modal_shadow())
+        .corner_radius(12)
+        .inner_margin(egui::Margin::same(18));
     egui::Window::new("Keyboard Shortcuts & Controls")
         .open(&mut state.show_shortcuts)
+        .order(egui::Order::Foreground)
+        .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+        .frame(frame)
         .resizable(false)
         .collapsible(false)
-        .default_width(420.0)
+        .default_width(430.0)
         .show(ctx, |ui| {
             section_heading(ui, "Workspace navigation");
             ui.add_space(4.0);
@@ -846,6 +885,7 @@ fn shortcuts_window(ctx: &egui::Context, state: &mut AppState) {
                         ui.end_row();
                     }
                 });
+            ui.add_space(6.0);
         });
 }
 
@@ -945,6 +985,9 @@ pub(crate) fn handle_shortcuts(ctx: &egui::Context, state: &mut AppState) {
     }
     if toggle_help {
         state.show_shortcuts = !state.show_shortcuts;
+        if state.show_shortcuts {
+            state.show_about = false;
+        }
     }
     if toggle_theme {
         let next = if state.dark {
@@ -986,7 +1029,7 @@ pub(crate) fn theme_visuals(dark: bool) -> egui::Visuals {
     visuals.hyperlink_color = theme::accent_bright();
     visuals.warn_fg_color = theme::warn();
     visuals.error_fg_color = theme::danger();
-    visuals.selection.bg_fill = theme::accent_fill();
+    visuals.selection.bg_fill = theme::selection_bg();
     visuals.selection.stroke = Stroke::new(1.5_f32, theme::accent());
     visuals.text_cursor.stroke = Stroke::new(2.0_f32, theme::accent());
 
@@ -1138,12 +1181,16 @@ fn draw_studio_header(ctx: &egui::Context, state: &mut AppState) {
                     ui.spacing_mut().item_spacing.x = 6.0;
                     if secondary_button(ui, true, "About").clicked() {
                         state.show_about = true;
+                        state.show_shortcuts = false;
                     }
                     if icon_only_button(ui, true, icons::Icon::Keyboard, "Keyboard shortcuts")
                         .on_hover_text("Keyboard shortcuts & 3D controls [F1 / ?]")
                         .clicked()
                     {
                         state.show_shortcuts = !state.show_shortcuts;
+                        if state.show_shortcuts {
+                            state.show_about = false;
+                        }
                     }
                     if show_segmented_theme {
                         theme_segmented_picker(ui, state, true);
@@ -1311,6 +1358,9 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
         Tab::Data => data::draw_workspace(ctx, state),
     }
 
+    if state.show_about || state.show_shortcuts {
+        draw_modal_scrim(ctx, state);
+    }
     if state.show_about {
         about_window(ctx, state);
     }
@@ -1329,13 +1379,33 @@ mod tests {
     use hungerstrike_core::MealSuggestion;
 
     #[test]
-    fn strong_text_color_has_high_contrast_in_both_dark_and_light_themes() {
+    fn strong_text_color_and_selection_visuals_meet_wcag_in_both_themes() {
         let light = theme_visuals(false);
         assert_eq!(light.strong_text_color(), theme::LIGHT_TEXT);
         assert_ne!(light.strong_text_color(), bevy_egui::egui::Color32::WHITE);
+        assert!(
+            theme::contrast_ratio(theme::LIGHT_TEXT, light.selection.bg_fill) >= 7.0,
+            "Light selection text contrast: {:.2}",
+            theme::contrast_ratio(theme::LIGHT_TEXT, light.selection.bg_fill)
+        );
+        assert!(
+            theme::contrast_ratio(light.selection.stroke.color, light.selection.bg_fill) >= 4.5,
+            "Light selection stroke contrast: {:.2}",
+            theme::contrast_ratio(light.selection.stroke.color, light.selection.bg_fill)
+        );
 
         let dark = theme_visuals(true);
         assert_eq!(dark.strong_text_color(), theme::DARK_TEXT);
+        assert!(
+            theme::contrast_ratio(theme::DARK_TEXT, dark.selection.bg_fill) >= 7.0,
+            "Dark selection text contrast: {:.2}",
+            theme::contrast_ratio(theme::DARK_TEXT, dark.selection.bg_fill)
+        );
+        assert!(
+            theme::contrast_ratio(dark.selection.stroke.color, dark.selection.bg_fill) >= 4.5,
+            "Dark selection stroke contrast: {:.2}",
+            theme::contrast_ratio(dark.selection.stroke.color, dark.selection.bg_fill)
+        );
     }
 
     #[test]

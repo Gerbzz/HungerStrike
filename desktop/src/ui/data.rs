@@ -5,8 +5,8 @@ use bevy_egui::egui::{self, Color32, RichText, Stroke};
 use hungerstrike_core::ReplaceOrReconcile;
 
 use super::{
-    category_label, hairline_divider, icon_text_button, icons, inset_strip, kv_row, kv_row_styled,
-    money, mono_num, page_heading, pill_badge, primary_cta, secondary_button, section_heading,
+    category_label, hairline_divider, icon_text_button, icons, kv_row, kv_row_styled, money,
+    mono_num, page_heading, pill_badge, plural, primary_cta, secondary_button, section_heading,
     semibold_text, status_banner, studio_card, theme_segmented_picker,
 };
 use crate::{ocr, platform, theme, AppAction, AppState};
@@ -292,54 +292,53 @@ fn draw_data_studio(ctx: &egui::Context, ui: &mut egui::Ui, state: &mut AppState
 
         if let Some(preview) = state.backup_preview.clone() {
             hairline_divider(ui);
+            ui.add_space(4.0);
             let mut mode = None;
             let mut clear_preview = false;
-            inset_strip(ui, theme::panel(), |ui| {
-                ui.label(semibold_text(
-                    "Incoming backup preview",
-                    theme::TYPE_BODY,
-                    theme::text(),
-                ));
-                ui.add_space(4.0);
-                ui.columns(2, |cols| {
-                    kv_row(
-                        &mut cols[0],
-                        "Incoming receipts",
-                        preview.incoming_receipts.to_string(),
-                    );
-                    kv_row(
-                        &mut cols[0],
-                        "Incoming stock lots",
-                        preview.incoming_lots.to_string(),
-                    );
-                    kv_row(
-                        &mut cols[1],
-                        "Existing receipts",
-                        preview.existing_receipts.to_string(),
-                    );
-                    kv_row(
-                        &mut cols[1],
-                        "Duplicates / ID conflicts",
-                        format!(
-                            "{} / {}",
-                            preview.duplicate_receipts, preview.conflicting_identifiers
-                        ),
-                    );
-                });
-                ui.add_space(8.0);
-                ui.horizontal_wrapped(|ui| {
-                    if primary_cta(ui, true, "Reconcile non-overlapping data").clicked() {
-                        mode = Some(ReplaceOrReconcile::Reconcile);
-                    }
-                    if secondary_button(ui, true, "Replace current data (saves restore point)")
-                        .clicked()
-                    {
-                        mode = Some(ReplaceOrReconcile::Replace);
-                    }
-                    if secondary_button(ui, true, "Close preview").clicked() {
-                        clear_preview = true;
-                    }
-                });
+            ui.label(semibold_text(
+                "Incoming backup preview",
+                theme::TYPE_BODY,
+                theme::text(),
+            ));
+            ui.add_space(4.0);
+            ui.columns(2, |cols| {
+                kv_row(
+                    &mut cols[0],
+                    "Incoming receipts",
+                    preview.incoming_receipts.to_string(),
+                );
+                kv_row(
+                    &mut cols[0],
+                    "Incoming stock lots",
+                    preview.incoming_lots.to_string(),
+                );
+                kv_row(
+                    &mut cols[1],
+                    "Existing receipts",
+                    preview.existing_receipts.to_string(),
+                );
+                kv_row(
+                    &mut cols[1],
+                    "Duplicates / ID conflicts",
+                    format!(
+                        "{} / {}",
+                        preview.duplicate_receipts, preview.conflicting_identifiers
+                    ),
+                );
+            });
+            ui.add_space(8.0);
+            ui.horizontal_wrapped(|ui| {
+                if primary_cta(ui, true, "Reconcile non-overlapping data").clicked() {
+                    mode = Some(ReplaceOrReconcile::Reconcile);
+                }
+                if secondary_button(ui, true, "Replace current data (saves restore point)")
+                    .clicked()
+                {
+                    mode = Some(ReplaceOrReconcile::Replace);
+                }
+                if secondary_button(ui, true, "Close preview").clicked() {
+                    clear_preview = true;
+                }
             });
             if clear_preview {
                 state.backup_bytes = None;
@@ -361,13 +360,13 @@ fn draw_data_studio(ctx: &egui::Context, ui: &mut egui::Ui, state: &mut AppState
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     pill_badge(
                         ui,
-                        &format!("{} EVENTS", state.snapshot.receipt_edits.len()),
+                        &plural(state.snapshot.receipt_edits.len(), "EVENT", "EVENTS"),
                         theme::muted(),
                         theme::panel(),
                     );
                 });
             });
-            ui.add_space(4.0);
+            ui.add_space(6.0);
             if state.snapshot.receipt_edits.is_empty() {
                 ui.label(
                     RichText::new("No receipt confirmations or corrections recorded yet.")
@@ -379,40 +378,40 @@ fn draw_data_studio(ctx: &egui::Context, ui: &mut egui::Ui, state: &mut AppState
                     if idx > 0 {
                         hairline_divider(ui);
                     }
-                    inset_strip(ui, theme::panel(), |ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(mono_num(
-                                format!("#{} {}", edit.sequence, edit.receipt_id),
-                                theme::TYPE_META,
-                                theme::accent_bright(),
-                            ));
-                            ui.label(semibold_text(
-                                humanize_audit_action(&edit.action),
-                                theme::TYPE_BODY,
-                                theme::text(),
-                            ));
-                        });
-                        let fields = edit
-                            .fields_changed
-                            .iter()
-                            .map(|f| humanize_audit_field(f))
-                            .collect::<Vec<_>>()
-                            .join(", ");
-                        ui.label(
-                            RichText::new(format!(
-                                "Total: {} to {} · {}",
-                                edit.before_total_cents
-                                    .map(money)
-                                    .unwrap_or_else(|| "new".into()),
-                                edit.after_total_cents
-                                    .map(money)
-                                    .unwrap_or_else(|| "unknown".into()),
-                                fields
-                            ))
-                            .size(theme::TYPE_META)
-                            .color(theme::muted()),
-                        );
+                    ui.add_space(2.0);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(mono_num(
+                            format!("#{} {}", edit.sequence, edit.receipt_id),
+                            theme::TYPE_META,
+                            theme::accent_bright(),
+                        ));
+                        ui.label(semibold_text(
+                            humanize_audit_action(&edit.action),
+                            theme::TYPE_BODY,
+                            theme::text(),
+                        ));
                     });
+                    let fields = edit
+                        .fields_changed
+                        .iter()
+                        .map(|f| humanize_audit_field(f))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    ui.label(
+                        RichText::new(format!(
+                            "Total: {} to {} · {}",
+                            edit.before_total_cents
+                                .map(money)
+                                .unwrap_or_else(|| "new".into()),
+                            edit.after_total_cents
+                                .map(money)
+                                .unwrap_or_else(|| "unknown".into()),
+                            fields
+                        ))
+                        .size(theme::TYPE_META)
+                        .color(theme::muted()),
+                    );
+                    ui.add_space(2.0);
                 }
             }
         });
@@ -423,13 +422,13 @@ fn draw_data_studio(ctx: &egui::Context, ui: &mut egui::Ui, state: &mut AppState
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     pill_badge(
                         ui,
-                        &format!("{} EDITS", state.snapshot.category_edits.len()),
+                        &plural(state.snapshot.category_edits.len(), "EDIT", "EDITS"),
                         theme::muted(),
                         theme::panel(),
                     );
                 });
             });
-            ui.add_space(4.0);
+            ui.add_space(6.0);
             if state.snapshot.category_edits.is_empty() {
                 ui.label(
                     RichText::new("No post-confirmation category changes recorded yet.")
@@ -441,26 +440,26 @@ fn draw_data_studio(ctx: &egui::Context, ui: &mut egui::Ui, state: &mut AppState
                     if idx > 0 {
                         hairline_divider(ui);
                     }
-                    inset_strip(ui, theme::panel(), |ui| {
-                        ui.label(mono_num(
-                            format!("#{} {} / {}", edit.sequence, edit.receipt_id, edit.line_id),
+                    ui.add_space(2.0);
+                    ui.label(mono_num(
+                        format!("#{} {} / {}", edit.sequence, edit.receipt_id, edit.line_id),
+                        theme::TYPE_META,
+                        theme::text(),
+                    ));
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(
+                            RichText::new(category_label(&edit.from))
+                                .size(theme::TYPE_META)
+                                .color(theme::muted()),
+                        );
+                        icons::inline(ui, icons::Icon::ArrowRight, 12.0, theme::accent());
+                        ui.label(semibold_text(
+                            category_label(&edit.to),
                             theme::TYPE_META,
-                            theme::text(),
+                            theme::accent_bright(),
                         ));
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(
-                                RichText::new(category_label(&edit.from))
-                                    .size(theme::TYPE_META)
-                                    .color(theme::muted()),
-                            );
-                            icons::inline(ui, icons::Icon::ArrowRight, 12.0, theme::accent());
-                            ui.label(semibold_text(
-                                category_label(&edit.to),
-                                theme::TYPE_META,
-                                theme::accent_bright(),
-                            ));
-                        });
                     });
+                    ui.add_space(2.0);
                 }
             }
         });

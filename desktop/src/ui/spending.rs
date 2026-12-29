@@ -3,17 +3,33 @@ use hungerstrike_core::Period;
 
 use super::{
     hairline_divider, icons, kv_row, money, mono_num, page_heading, parse_budget_dollars,
-    pill_badge, primary_cta, secondary_button, section_heading, semibold_text, status_banner,
-    studio_card, studio_progress_bar,
+    pill_badge, plural, primary_cta, secondary_button, section_heading, semibold_text,
+    status_banner, studio_progress_bar,
 };
 use crate::{theme, AppAction, AppState};
+
+/// Slightly tighter card padding for Spending so all 3 dashboard tiers including
+/// 'Full period breakdown' sit cleanly above the fold at 1440x900.
+fn spending_card<R>(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    egui::Frame::default()
+        .fill(theme::surface())
+        .stroke(Stroke::new(1.0_f32, theme::border()))
+        .shadow(theme::card_shadow())
+        .corner_radius(10)
+        .inner_margin(egui::Margin::symmetric(16, 11))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            content(ui)
+        })
+        .inner
+}
 
 pub(super) fn draw_workspace(ctx: &egui::Context, state: &mut AppState) {
     egui::CentralPanel::default()
         .frame(
             egui::Frame::default()
                 .fill(theme::bg())
-                .inner_margin(egui::Margin::same(22)),
+                .inner_margin(egui::Margin::symmetric(22, 12)),
         )
         .show(ctx, |ui| {
             egui::ScrollArea::vertical()
@@ -23,7 +39,7 @@ pub(super) fn draw_workspace(ctx: &egui::Context, state: &mut AppState) {
                 .show(ui, |ui| {
                     if !state.message.is_empty() {
                         status_banner(ui, &state.message);
-                        ui.add_space(10.0);
+                        ui.add_space(6.0);
                     }
                     draw_spending_dashboard(ui, state);
                 });
@@ -94,10 +110,10 @@ fn draw_spending_dashboard(ui: &mut egui::Ui, state: &mut AppState) {
         .size(theme::TYPE_BODY)
         .color(theme::muted()),
     );
-    ui.add_space(10.0);
+    ui.add_space(6.0);
 
     if state.snapshot.receipt_count == 0 {
-        studio_card(ui, |ui| {
+        spending_card(ui, |ui| {
             section_heading(ui, "No confirmed purchases yet");
             ui.add_space(2.0);
             ui.label(
@@ -108,12 +124,16 @@ fn draw_spending_dashboard(ui: &mut egui::Ui, state: &mut AppState) {
                 .color(theme::muted()),
             );
         });
-        ui.add_space(12.0);
+        ui.add_space(8.0);
     }
 
     // Integrated Culinary Ledger Strip (replaces generic 4-card hero-metric grid).
-    studio_card(ui, |ui| {
-        let receipt_sub = format!("{} confirmed receipt(s)", state.snapshot.receipt_count);
+    spending_card(ui, |ui| {
+        let receipt_sub = plural(
+            state.snapshot.receipt_count,
+            "confirmed receipt",
+            "confirmed receipts",
+        );
         let consumed_sub = format!("Consumed {}", money(state.snapshot.consumed_cost_cents));
         let waste_color = if state.snapshot.discarded_cost_cents > 0 {
             theme::warn()
@@ -155,12 +175,12 @@ fn draw_spending_dashboard(ui: &mut egui::Ui, state: &mut AppState) {
                     col_ui.painter().line_segment(
                         [
                             egui::pos2(rect.left() - 6.0, rect.top() + 2.0),
-                            egui::pos2(rect.left() - 6.0, rect.top() + 62.0),
+                            egui::pos2(rect.left() - 6.0, rect.top() + 56.0),
                         ],
                         Stroke::new(1.0_f32, theme::border()),
                     );
                 }
-                col_ui.spacing_mut().item_spacing.y = 3.0;
+                col_ui.spacing_mut().item_spacing.y = 2.0;
                 col_ui.label(
                     RichText::new(label)
                         .size(theme::TYPE_META)
@@ -176,18 +196,17 @@ fn draw_spending_dashboard(ui: &mut egui::Ui, state: &mut AppState) {
         });
     });
 
-    ui.add_space(12.0);
+    ui.add_space(8.0);
     ui.columns(2, |columns| {
-        studio_card(&mut columns[0], |ui| {
+        spending_card(&mut columns[0], |ui| {
+            ui.spacing_mut().item_spacing.y = 5.0;
             section_heading(ui, "Where receipt cash went");
-            ui.add_space(6.0);
             draw_allocation_bar(
                 ui,
                 state.snapshot.food_spending_cents,
                 state.snapshot.household_goods_cents,
                 state.snapshot.tax_cents,
             );
-            ui.add_space(6.0);
             kv_row(
                 ui,
                 "Cash paid / refunded",
@@ -205,7 +224,6 @@ fn draw_spending_dashboard(ui: &mut egui::Ui, state: &mut AppState) {
                 money(state.snapshot.household_goods_cents),
             );
             kv_row(ui, "Sales tax", money(state.snapshot.tax_cents));
-            ui.add_space(4.0);
             ui.label(
                 RichText::new("Breakdown of cash flow above; never double-counted.")
                     .size(theme::TYPE_MICRO)
@@ -213,9 +231,9 @@ fn draw_spending_dashboard(ui: &mut egui::Ui, state: &mut AppState) {
             );
         });
 
-        studio_card(&mut columns[1], |ui| {
+        spending_card(&mut columns[1], |ui| {
+            ui.spacing_mut().item_spacing.y = 5.0;
             section_heading(ui, "Post-purchase stock usage");
-            ui.add_space(6.0);
             kv_row(
                 ui,
                 "Consumed food cost",
@@ -248,10 +266,14 @@ fn draw_spending_dashboard(ui: &mut egui::Ui, state: &mut AppState) {
             }
             ui.label(
                 RichText::new(format!(
-                    "Unknown cost events: {} consumed, {} discarded · {} unpriced lot(s)",
+                    "Unknown cost events: {} consumed, {} discarded · {}",
                     state.snapshot.unknown_consumption_count,
                     state.snapshot.unknown_discard_count,
-                    state.snapshot.unpriced_lot_count
+                    plural(
+                        state.snapshot.unpriced_lot_count,
+                        "unpriced lot",
+                        "unpriced lots"
+                    )
                 ))
                 .size(theme::TYPE_MICRO)
                 .color(theme::muted()),
@@ -259,7 +281,7 @@ fn draw_spending_dashboard(ui: &mut egui::Ui, state: &mut AppState) {
         });
     });
 
-    ui.add_space(18.0);
+    ui.add_space(10.0);
     ui.horizontal_wrapped(|ui| {
         section_heading(ui, "Weekly & monthly budgets");
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -316,7 +338,7 @@ fn draw_spending_dashboard(ui: &mut egui::Ui, state: &mut AppState) {
             );
         });
     });
-    ui.add_space(6.0);
+    ui.add_space(4.0);
 
     let weekly_cached = state.cached_weekly_budget.clone();
     let monthly_cached = state.cached_monthly_budget.clone();
@@ -330,9 +352,9 @@ fn draw_spending_dashboard(ui: &mut egui::Ui, state: &mut AppState) {
         .into_iter()
         .enumerate()
         {
-            studio_card(&mut columns[index], |ui| {
+            spending_card(&mut columns[index], |ui| {
+                ui.spacing_mut().item_spacing.y = 5.0;
                 section_heading(ui, &format!("{label} budget"));
-                ui.add_space(4.0);
 
                 let budget_text = if matches!(period, Period::Week) {
                     &mut state.weekly_budget_text
@@ -380,18 +402,18 @@ fn draw_spending_dashboard(ui: &mut egui::Ui, state: &mut AppState) {
                     }
                 });
 
-                ui.add_space(4.0);
                 match cached_view {
                     Ok(view) => {
                         ui.label(mono_num(
                             format!(
-                                "{} to {} · {} receipt(s)",
-                                view.start_date, view.end_date, view.receipt_count
+                                "{} to {} · {}",
+                                view.start_date,
+                                view.end_date,
+                                plural(view.receipt_count, "receipt", "receipts")
                             ),
                             theme::TYPE_MICRO,
                             theme::muted(),
                         ));
-                        ui.add_space(6.0);
                         if let Some(budget) = view.budget_cents.filter(|b| *b > 0) {
                             let used = view.cash_flow_cents.max(0);
                             let ratio = used as f32 / budget as f32;
@@ -412,7 +434,6 @@ fn draw_spending_dashboard(ui: &mut egui::Ui, state: &mut AppState) {
                         } else {
                             pill_badge(ui, "NO TARGET SET", theme::muted(), theme::panel());
                         }
-                        ui.add_space(6.0);
                         kv_row(
                             ui,
                             "Remaining budget",
@@ -422,7 +443,6 @@ fn draw_spending_dashboard(ui: &mut egui::Ui, state: &mut AppState) {
                         );
                         kv_row(ui, "Period cash flow", money(view.cash_flow_cents));
 
-                        ui.add_space(4.0);
                         egui::CollapsingHeader::new("Full period breakdown")
                             .id_salt(("period_breakdown", label))
                             .default_open(false)

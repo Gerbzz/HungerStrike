@@ -170,8 +170,7 @@ def capture_one(
     if theme == "light" and luma < 140.0:
         raise AssertionError(f"{out_path.name}: light capture unexpectedly dark (luma={luma})")
 
-    # Regression check for P0 Light-mode white-on-white strong text bug:
-    # verify right inspector card in Light Kitchen contains crisp dark heading/item ink pixels.
+    # Regression check for Light-mode ink legibility across Kitchen, Spending, and Data:
     inspector_ink = None
     if theme == "light" and demo == "selected":
         box = (width - 290, 64, width - 20, height - 60)
@@ -179,6 +178,13 @@ def capture_one(
         if inspector_ink < 0.015:
             raise AssertionError(
                 f"{out_path.name}: Light-mode inspector has too few dark ink pixels ({inspector_ink})"
+            )
+    elif theme == "light" and demo in ("spending", "data"):
+        box = (40, 72, width - 40, height - 40)
+        inspector_ink = round(dark_ink_pixel_ratio(rgba, width, box), 4)
+        if inspector_ink < 0.010:
+            raise AssertionError(
+                f"{out_path.name}: Light-mode {demo} view has too few dark ink pixels ({inspector_ink})"
             )
 
     return {
@@ -220,7 +226,9 @@ def main() -> int:
         ("receipt-photo-dark-1440x900.png", "receipt-photo", "dark", "1440x900", "3.0"),
         ("meals-dark-1440x900.png", "plan-added", "dark", "1440x900", "2.0"),
         ("spending-dark-1440x900.png", "spending", "dark", "1440x900", "2.0"),
+        ("spending-light-1440x900.png", "spending", "light", "1440x900", "2.0"),
         ("data-dark-1440x900.png", "data", "dark", "1440x900", "2.0"),
+        ("data-light-1440x900.png", "data", "light", "1440x900", "2.0"),
         ("about-dark-1440x900.png", "about", "dark", "1440x900", "2.0"),
         ("shortcuts-dark-1440x900.png", "shortcuts", "dark", "1440x900", "2.0"),
         ("recovery-dark-1440x900.png", "recovery", "dark", "1440x900", "2.0"),

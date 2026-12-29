@@ -476,12 +476,16 @@ fn draw_receipt_editor(ui: &mut egui::Ui, state: &mut AppState) {
                     }
                 }
             }
-            if secondary_button(
-                ui,
-                !running && !state.raw_text.trim().is_empty(),
-                "Parse pasted text",
-            )
-            .clicked()
+            let can_parse_text = !running && !state.raw_text.trim().is_empty();
+            if secondary_button(ui, can_parse_text, "Parse pasted text")
+                .on_hover_text(if running {
+                    "Wait for the active offline OCR scan to finish"
+                } else if state.raw_text.trim().is_empty() {
+                    "Paste or type receipt text below first"
+                } else {
+                    "Parse pasted receipt lines into a reviewable draft"
+                })
+                .clicked()
             {
                 if let Err(error) = state.dispatch(AppAction::ParseReceipt) {
                     state.message = error;
@@ -934,8 +938,22 @@ fn draw_draft_line(
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                ui.checkbox(&mut item.reviewed, "")
+                let check_label = if item.name.trim().is_empty() {
+                    format!("Verify line #{:02}", index + 1)
+                } else {
+                    format!("Verify line #{:02} {}", index + 1, item.name.trim())
+                };
+                let check_resp = ui
+                    .checkbox(&mut item.reviewed, "")
                     .on_hover_text("Tick after comparing this line with the receipt");
+                check_resp.widget_info(|| {
+                    egui::WidgetInfo::selected(
+                        egui::WidgetType::Checkbox,
+                        true,
+                        item.reviewed,
+                        check_label.clone(),
+                    )
+                });
                 pill_badge(
                     ui,
                     &format!("#{:02}", index + 1),

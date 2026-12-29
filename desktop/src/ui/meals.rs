@@ -3,8 +3,8 @@ use hungerstrike_core::MealSuggestion;
 
 use super::{
     bold_text, danger_button, hairline_divider, inset_strip, kv_row, money, mono_num, page_heading,
-    pill_badge, primary_cta, secondary_button, section_heading, semibold_text, status_banner,
-    studio_card, studio_thin_bar,
+    pill_badge, plural, primary_cta, secondary_button, section_heading, semibold_text,
+    status_banner, studio_card, studio_thin_bar,
 };
 use crate::{theme, AppAction, AppState, MealFilter};
 
@@ -649,7 +649,7 @@ fn draw_meal_and_shopping_inspector(ui: &mut egui::Ui, state: &mut AppState) {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 pill_badge(
                     ui,
-                    &format!("{} ITEM(S)", shopping.len()),
+                    &plural(shopping.len(), "ITEM", "ITEMS"),
                     theme::accent_bright(),
                     theme::accent_soft(),
                 );

@@ -104,6 +104,7 @@ pub const DARK_ACCENT_BRIGHT: Color32 = rgb(251, 146, 60); // #fb923c
 /// Deep Strike burnt-orange fill behind crisp white pill/tab text.
 pub const DARK_ACCENT_FILL: Color32 = rgb(194, 65, 12); // #c2410c
 pub const DARK_ACCENT_SOFT: Color32 = rgb(48, 30, 19); // #301e13 warm copper selection tint
+pub const DARK_SELECTION_BG: Color32 = rgb(58, 34, 20); // #3a2214 WCAG AAA text + AA stroke selection fill
 /// Primary vibrant Strike-orange CTA button surface + dark ink.
 pub const DARK_CTA_FILL: Color32 = rgb(249, 115, 22); // #f97316
 pub const DARK_CTA_INK: Color32 = rgb(16, 13, 10); // #100d0a
@@ -134,6 +135,7 @@ pub const LIGHT_DISABLED_TEXT: Color32 = rgb(104, 97, 90); // #68615a clear disa
 pub const LIGHT_ACCENT: Color32 = rgb(180, 62, 10); // #b43e0a (>= 5.4:1 on parchment/white)
 pub const LIGHT_ACCENT_FILL: Color32 = rgb(194, 65, 12); // #c2410c
 pub const LIGHT_ACCENT_SOFT: Color32 = rgb(253, 241, 232); // #fdf1e8 soft apricot tint
+pub const LIGHT_SELECTION_BG: Color32 = rgb(252, 232, 217); // #fce8d9 WCAG AAA text + AA stroke selection fill
 pub const LIGHT_CTA_FILL: Color32 = rgb(194, 65, 12); // #c2410c
 pub const LIGHT_CTA_INK: Color32 = Color32::WHITE;
 pub const LIGHT_SUCCESS: Color32 = rgb(15, 118, 86); // #0f7656
@@ -266,6 +268,22 @@ pub fn accent_soft() -> Color32 {
         DARK_ACCENT_SOFT
     } else {
         LIGHT_ACCENT_SOFT
+    }
+}
+
+pub fn selection_bg() -> Color32 {
+    if is_dark() {
+        DARK_SELECTION_BG
+    } else {
+        LIGHT_SELECTION_BG
+    }
+}
+
+pub fn modal_scrim() -> Color32 {
+    if is_dark() {
+        Color32::from_black_alpha(128)
+    } else {
+        Color32::from_rgba_unmultiplied(28, 25, 23, 76)
     }
 }
 
@@ -404,10 +422,8 @@ pub fn modal_shadow() -> Shadow {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn luminance(colour: Color32) -> f64 {
+pub(crate) fn contrast_ratio(a: Color32, b: Color32) -> f64 {
+    let luminance = |colour: Color32| {
         let channel = |value: u8| {
             let c = f64::from(value) / 255.0;
             if c <= 0.03928 {
@@ -418,11 +434,17 @@ mod tests {
         };
         let [r, g, b, _] = colour.to_array();
         0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
-    }
+    };
+    let (x, y) = (luminance(a), luminance(b));
+    (x.max(y) + 0.05) / (x.min(y) + 0.05)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
 
     fn contrast(a: Color32, b: Color32) -> f64 {
-        let (x, y) = (luminance(a), luminance(b));
-        (x.max(y) + 0.05) / (x.min(y) + 0.05)
+        contrast_ratio(a, b)
     }
 
     #[test]
@@ -490,6 +512,8 @@ mod tests {
         assert!(contrast(DARK_ACCENT, DARK_ACCENT_SOFT) >= 4.5);
         assert!(contrast(DARK_ACCENT_BRIGHT, DARK_ACCENT_SOFT) >= 4.5);
         assert!(contrast(DARK_TEXT, DARK_ACCENT_SOFT) >= 4.5);
+        assert!(contrast(DARK_TEXT, DARK_SELECTION_BG) >= 7.0);
+        assert!(contrast(DARK_ACCENT, DARK_SELECTION_BG) >= 4.5);
         assert!(contrast(DARK_SUCCESS, DARK_SUCCESS_FILL) >= 4.5);
         assert!(contrast(DARK_WARN, DARK_WARN_FILL) >= 4.5);
         assert!(contrast(DARK_DANGER, DARK_DANGER_FILL) >= 4.5);
@@ -538,6 +562,8 @@ mod tests {
         );
         assert!(contrast(LIGHT_TEXT, LIGHT_ACCENT_SOFT) >= 4.5);
         assert!(contrast(LIGHT_ACCENT, LIGHT_ACCENT_SOFT) >= 4.5);
+        assert!(contrast(LIGHT_TEXT, LIGHT_SELECTION_BG) >= 7.0);
+        assert!(contrast(LIGHT_ACCENT, LIGHT_SELECTION_BG) >= 4.5);
         assert!(contrast(LIGHT_CTA_INK, LIGHT_CTA_FILL) >= 4.5);
         assert!(contrast(Color32::WHITE, LIGHT_ACCENT_FILL) >= 4.5);
         assert!(contrast(LIGHT_SUCCESS, LIGHT_SUCCESS_FILL) >= 4.5);

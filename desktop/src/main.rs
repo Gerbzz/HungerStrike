@@ -364,6 +364,19 @@ impl AppState {
                 self.lot_id.clear();
             }
         }
+        if let Some(ref line_id) = self.recategorize_line_id {
+            if let Some(item) = self
+                .snapshot
+                .receipt_items
+                .iter()
+                .find(|item| &item.line_id == line_id)
+            {
+                self.recategorize_value = item.category.clone();
+            } else {
+                self.recategorize_line_id = None;
+                self.recategorize_value.clear();
+            }
+        }
         self.pending_discard_lot = None;
         self.pending_cook_recipe = None;
         self.confirm_clear_shopping = false;
@@ -663,7 +676,9 @@ impl AppState {
                     "No estimate available; the expiry stays unknown until you enter it.".into()
                 } else {
                     format!(
-                        "Estimated expiry added to {filled} line(s). Estimates are labelled; check the package."
+                        "Estimated expiry added to {} {}. Estimates are labelled; check the package.",
+                        filled,
+                        if filled == 1 { "line" } else { "lines" }
                     )
                 };
             }
