@@ -85,29 +85,29 @@ const fn rgb(r: u8, g: u8, b: u8) -> Color32 {
 }
 
 // ---------------------------------------------------------------------------
-// Warm Cast-Iron & Copper Dark-Studio tokens
+// PWDS Strike Spotify Matte Neutral Dark + Strike Orange tokens
 // ---------------------------------------------------------------------------
-pub const DARK_BG: Color32 = rgb(18, 17, 16); // #121110 warm obsidian canvas
-pub const DARK_CHROME: Color32 = rgb(22, 20, 18); // #161412 top header chrome
-pub const DARK_PANEL: Color32 = rgb(26, 24, 22); // #1a1816 studio rails & bars
-pub const DARK_SURFACE: Color32 = rgb(33, 30, 27); // #211e1b elevated card surface
-pub const DARK_SURFACE_2: Color32 = rgb(43, 39, 35); // #2b2723 interactive control fill
-pub const DARK_FIELD: Color32 = rgb(14, 13, 12); // #0e0d0c recessed input/track well
-pub const DARK_BORDER: Color32 = rgb(58, 53, 47); // #3a352f warm 1px border
-pub const DARK_BORDER_SUBTLE: Color32 = rgb(44, 40, 36); // #2c2824 subtle hairline divider
-pub const DARK_TEXT: Color32 = rgb(245, 241, 235); // #f5f1eb warm chalk primary text
-pub const DARK_MUTED: Color32 = rgb(181, 172, 161); // #b5aca1 warm stone muted text
-pub const DARK_DISABLED_TEXT: Color32 = rgb(148, 140, 131); // #948c83 clear disabled label
+pub const DARK_BG: Color32 = rgb(18, 18, 18); // #121212 Spotify primary dark base
+pub const DARK_CHROME: Color32 = rgb(0, 0, 0); // #000000 Spotify deep void header
+pub const DARK_PANEL: Color32 = rgb(24, 24, 24); // #181818 Spotify panels & rails
+pub const DARK_SURFACE: Color32 = rgb(36, 36, 36); // #242424 elevated card surface
+pub const DARK_SURFACE_2: Color32 = rgb(40, 40, 40); // #282828 interactive control fill
+pub const DARK_FIELD: Color32 = rgb(18, 18, 18); // #121212 recessed input/track well
+pub const DARK_BORDER: Color32 = rgb(51, 51, 51); // #333333 neutral 1px border
+pub const DARK_BORDER_SUBTLE: Color32 = rgb(42, 42, 42); // #2a2a2a subtle hairline divider
+pub const DARK_TEXT: Color32 = rgb(255, 255, 255); // #ffffff crisp primary text
+pub const DARK_MUTED: Color32 = rgb(179, 179, 179); // #b3b3b3 Spotify secondary text
+pub const DARK_DISABLED_TEXT: Color32 = rgb(148, 148, 148); // #949494 clear neutral disabled label
 /// PWDS Strike Orange for accent labels, icons, focus rings, and gauges.
 pub const DARK_ACCENT: Color32 = rgb(249, 115, 22); // #f97316
 pub const DARK_ACCENT_BRIGHT: Color32 = rgb(251, 146, 60); // #fb923c
 /// Deep Strike burnt-orange fill behind crisp white pill/tab text.
 pub const DARK_ACCENT_FILL: Color32 = rgb(194, 65, 12); // #c2410c
-pub const DARK_ACCENT_SOFT: Color32 = rgb(48, 30, 19); // #301e13 warm copper selection tint
+pub const DARK_ACCENT_SOFT: Color32 = rgb(48, 30, 19); // #301e13 warm Strike selection tint
 pub const DARK_SELECTION_BG: Color32 = rgb(58, 34, 20); // #3a2214 WCAG AAA text + AA stroke selection fill
-/// Primary vibrant Strike-orange CTA button surface + dark ink.
+/// Primary vibrant Strike-orange CTA button surface + pure black ink.
 pub const DARK_CTA_FILL: Color32 = rgb(249, 115, 22); // #f97316
-pub const DARK_CTA_INK: Color32 = rgb(16, 13, 10); // #100d0a
+pub const DARK_CTA_INK: Color32 = rgb(0, 0, 0); // #000000
 pub const DARK_SUCCESS: Color32 = rgb(52, 211, 153); // #34d399 fresh herb
 pub const DARK_SUCCESS_FILL: Color32 = rgb(20, 42, 34); // #142a22
 pub const DARK_WARN: Color32 = rgb(251, 191, 36); // #fbbf24 saffron amber
@@ -116,7 +116,7 @@ pub const DARK_DANGER: Color32 = rgb(248, 113, 113); // #f87171 heirloom crimson
 pub const DARK_DANGER_FILL: Color32 = rgb(56, 24, 26); // #38181a
 pub const DARK_BLUE: Color32 = rgb(96, 165, 250); // #60a5fa chilled blue
 pub const DARK_BLUE_FILL: Color32 = rgb(22, 37, 58); // #16253a
-pub const DARK_HOVER: Color32 = rgb(54, 49, 44); // #36312c warm hover state
+pub const DARK_HOVER: Color32 = rgb(48, 48, 48); // #303030 neutral hover state
 
 // ---------------------------------------------------------------------------
 // Warm Stone-Linen & Espresso Light-Studio tokens
